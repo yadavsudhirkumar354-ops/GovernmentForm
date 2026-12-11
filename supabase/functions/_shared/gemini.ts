@@ -69,29 +69,56 @@ export async function callGeminiJson<T>(
     );
   }
 
-  const model = (Deno.env.get("GEMINI_MODEL")?.trim() || "gemini-2.5-flash").replace(/^models\//, "");
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const model = (Deno.env.get("GEMINI_MODEL")?.trim() || "gemini-3.5-flash-lite").replace(/^models\//, "");
+  const candidateModels = model === "gemini-3.5-flash" ? [model] : [model, "gemini-3.5-flash"];
 
-  let resp: Response;
-  try {
-    resp = await fetch(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: systemPrompt }] },
-        contents: [{ role: "user", parts }],
-        generationConfig: {
-          temperature,
-          responseMimeType: "application/json",
-        },
-      }),
-    });
-  } catch (netErr) {
-    throw new GeminiEdgeError(
-      `Network error reaching Google Gemini API: ${netErr instanceof Error ? netErr.message : "Connection failed"}`,
-      502,
-      "GEMINI_NETWORK_ERROR"
-    );
+  let usedModel = model;
+  let resp: Response | null = null;
+  for (const activeModel of candidateModels) {
+    usedModel = activeModel;
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(activeModel)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        resp = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: systemPrompt }] },
+            contents: [{ role: "user", parts }],
+            generationConfig: {
+              temperature,
+              responseMimeType: "application/json",
+            },
+          }),
+        });
+      } catch (netErr) {
+        if (attempt < 1) {
+          await new Promise((r) => setTimeout(r, 1000));
+          continue;
+        }
+        throw new GeminiEdgeError(
+          `Network error reaching Google Gemini API: ${netErr instanceof Error ? netErr.message : "Connection failed"}`,
+          502,
+          "GEMINI_NETWORK_ERROR"
+        );
+      }
+
+      if ([500, 502, 503].includes(resp.status)) {
+        if (attempt < 1) {
+          await new Promise((r) => setTimeout(r, 1200));
+          continue;
+        }
+        break;
+      }
+      break;
+    }
+    if (resp && ![500, 502, 503].includes(resp.status)) {
+      break;
+    }
+  }
+
+  if (!resp) {
+    throw new GeminiEdgeError("Failed to contact Gemini API.", 502, "GEMINI_NETWORK_ERROR");
   }
 
   if (!resp.ok) {
@@ -154,7 +181,7 @@ export async function callGeminiJson<T>(
 
   try {
     const parsed = JSON.parse(cleaned) as T;
-    return { data: parsed, model };
+    return { data: parsed, model: usedModel };
   } catch {
     throw new GeminiEdgeError(
       "Gemini returned malformed JSON that failed validation. Please retry.",

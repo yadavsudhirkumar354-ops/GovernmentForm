@@ -1,3 +1,4 @@
+import asyncio
 import json
 import re
 import urllib.parse
@@ -281,11 +282,7 @@ async def _call_llm_json(
 ) -> Tuple[Dict[str, Any], str]:
     """Call Gemini (with optional multimodal inlineData) or OpenAI and validate JSON response."""
     if settings.llm_provider == "gemini":
-        model_name = settings.gemini_model.strip().removeprefix("models/") or "gemini-2.5-flash"
-        url = (
-            f"https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{urllib.parse.quote(model_name)}:generateContent?key={urllib.parse.quote(settings.gemini_api_key)}"
-        )
+        model_name = settings.gemini_model.strip().removeprefix("models/") or "gemini-3.5-flash-lite"
         parts: List[Dict[str, Any]] = []
         if image_base64 and mime_type:
             clean_b64 = re.sub(r"^data:[^;]+;base64,", "", image_base64)
@@ -300,16 +297,40 @@ async def _call_llm_json(
                 "responseMimeType": "application/json",
             },
         }
-        try:
-            async with httpx.AsyncClient(timeout=60.0) as client:
-                resp = await client.post(url, json=payload)
-        except httpx.RequestError as exc:
-            raise GeminiServiceError(
-                f"Network error contacting Google Gemini API: {exc}",
-                status_code=502,
-                error_code="GEMINI_NETWORK_ERROR",
-            ) from exc
+        candidate_models = [model_name]
+        if model_name != "gemini-3.5-flash":
+            candidate_models.append("gemini-3.5-flash")
 
+        resp = None
+        for active_model in candidate_models:
+            url = (
+                f"https://generativelanguage.googleapis.com/v1beta/models/"
+                f"{urllib.parse.quote(active_model)}:generateContent?key={urllib.parse.quote(settings.gemini_api_key)}"
+            )
+            for attempt in range(2):
+                try:
+                    async with httpx.AsyncClient(timeout=60.0) as client:
+                        resp = await client.post(url, json=payload)
+                except httpx.RequestError as exc:
+                    if attempt < 1:
+                        await asyncio.sleep(1.0)
+                        continue
+                    raise GeminiServiceError(
+                        f"Network error contacting Google Gemini API: {exc}",
+                        status_code=502,
+                        error_code="GEMINI_NETWORK_ERROR",
+                    ) from exc
+
+                if resp.status_code in (500, 502, 503):
+                    if attempt < 1:
+                        await asyncio.sleep(1.2)
+                        continue
+                    break
+                break
+            if resp is not None and resp.status_code not in (500, 502, 503):
+                break
+
+        assert resp is not None
         if not resp.is_success:
             raw_err = resp.text
             lower_err = raw_err.lower()
@@ -634,66 +655,74 @@ async def analyze_document(req: AnalyzeDocumentRequest, settings: Settings) -> A
                 )
             fields = [
                 FormFieldExplanation(
-                    id=f.get("id") or f"f_{i+1}",
-                    original_field=f.get("original_field") or f.get("name") or f"Field {i+1}",
-                    section=f.get("section", "Form Fields"),
-                    simple_explanation=f.get("simple_explanation", ""),
-                    kannada_explanation=f.get("kannada_explanation", ""),
-                    selected_language_explanation=f.get("selected_language_explanation")
-                    or f.get("simple_explanation", ""),
+                    id=(f.get("id") or f"f_{i+1}"),
+                    original_field=(f.get("original_field") or f.get("name") or f"Field {i+1}"),
+                    section=(f.get("section") or "Form Fields"),
+                    simple_explanation=(f.get("simple_explanation") or ""),
+                    kannada_explanation=(f.get("kannada_explanation") or ""),
+                    selected_language_explanation=(
+                        f.get("selected_language_explanation")
+                        or f.get("simple_explanation")
+                        or ""
+                    ),
                     selected_language_code=lang,
-                    example=f.get("example", ""),
+                    example=(f.get("example") or ""),
                     mandatory_status=f.get("mandatory_status", "not_specified")
                     if f.get("mandatory_status") in {"mandatory", "optional", "not_specified"}
                     else "not_specified",
-                    instructions=f.get("instructions", ""),
-                    common_mistakes=f.get("common_mistakes", ""),
+                    instructions=(f.get("instructions") or ""),
+                    common_mistakes=(f.get("common_mistakes") or ""),
                     preserved_term=f.get("preserved_term"),
                 )
-                for i, f in enumerate(data.get("fields", []))
+                for i, f in enumerate(data.get("fields") or [])
+                if isinstance(f, dict)
             ]
             checklist = [
                 ChecklistDocumentItem(
-                    id=c.get("id") or f"doc_{i+1}",
-                    name=c.get("name", "Document"),
+                    id=(c.get("id") or f"doc_{i+1}"),
+                    name=(c.get("name") or "Document"),
                     requirement_type=c.get("requirement_type", "unclear")
                     if c.get("requirement_type") in {"required", "optional", "unclear"}
                     else "unclear",
-                    reason_from_form=c.get("reason_from_form", "Referenced in uploaded form."),
+                    reason_from_form=(c.get("reason_from_form") or "Referenced in uploaded form."),
                     status="missing",
                 )
-                for i, c in enumerate(data.get("checklist", []))
+                for i, c in enumerate(data.get("checklist") or [])
+                if isinstance(c, dict)
             ]
             criteria = [
                 EligibilityCriterion(
-                    id=cr.get("id") or f"crit_{i+1}",
-                    criterion_name=cr.get("criterion_name", f"Criterion {i+1}"),
-                    stated_rule=cr.get("stated_rule", ""),
-                    simple_explanation=cr.get("simple_explanation", ""),
+                    id=(cr.get("id") or f"crit_{i+1}"),
+                    criterion_name=(cr.get("criterion_name") or f"Criterion {i+1}"),
+                    stated_rule=(cr.get("stated_rule") or ""),
+                    simple_explanation=(cr.get("simple_explanation") or ""),
                     user_field_key=cr.get("user_field_key"),
                 )
-                for i, cr in enumerate(data.get("eligibility_criteria", []))
+                for i, cr in enumerate(data.get("eligibility_criteria") or [])
+                if isinstance(cr, dict)
             ]
             sources = [
                 OfficialSource(
-                    title=s.get("title", "Official Source"),
-                    url=s.get("url", ""),
-                    note=s.get("note", ""),
+                    title=(s.get("title") or "Official Source"),
+                    url=(s.get("url") or ""),
+                    note=(s.get("note") or ""),
                 )
-                for s in data.get("official_sources", [])
-                if s.get("url", "").startswith("http")
+                for s in (data.get("official_sources") or [])
+                if isinstance(s, dict) and isinstance(s.get("url"), str) and s["url"].startswith("http")
             ]
             return AnalyzeDocumentResponse(
                 document_id=req.document_id,
                 filename=req.filename,
-                form_title=data.get("form_title") or req.filename,
-                form_category=data.get("form_category") or "Application Form",
+                form_title=(data.get("form_title") or req.filename),
+                form_category=(data.get("form_category") or "Application Form"),
                 analysis_mode=provider,  # type: ignore[arg-type]
                 target_language=lang,
-                summary=data.get("summary") or "Document analyzed successfully.",
+                summary=(data.get("summary") or "Document analyzed successfully."),
                 fields=fields,
                 checklist=checklist,
-                important_instructions=data.get("important_instructions", []),
+                important_instructions=[
+                    str(inst) for inst in (data.get("important_instructions") or []) if inst
+                ],
                 eligibility_criteria=criteria,
                 official_sources=sources,
                 disclaimer=DISCLAIMER_TEXT,
