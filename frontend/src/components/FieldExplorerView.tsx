@@ -233,6 +233,9 @@ export const FieldExplorerView: React.FC<FieldExplorerViewProps> = ({
             <span className="font-medium text-[var(--fs-text)]">{analysis.form_title}</span> —{' '}
             {analysis.summary}
           </p>
+          <p className="mt-1 text-[11px] text-[var(--fs-text-muted)]">
+            Source: {analysis.filename} · Analysis mode: {analysis.analysis_mode.replace('_', ' ')}
+          </p>
         </div>
 
         <Button

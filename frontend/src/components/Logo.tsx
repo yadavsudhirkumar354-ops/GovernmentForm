@@ -5,33 +5,36 @@ interface LogoProps {
   hideTagline?: boolean;
 }
 
+/** Original FormSense geometric document-with-check glyph in deep navy (#0B2A5B). */
 export const Logo: React.FC<LogoProps> = ({ collapsed = false, hideTagline = false }) => {
   return (
     <div className="flex items-center gap-2.5 select-none min-w-0">
-      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--fs-primary-strong)] text-white">
+      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#0B2A5B] text-white border border-white/10">
         <svg
           viewBox="0 0 24 24"
-          className="h-4 w-4"
+          className="h-5 w-5"
           fill="none"
           xmlns="http://www.w3.org/2000/svg"
           aria-hidden="true"
         >
           <path
-            d="M6 3.75A1.75 1.75 0 0 1 7.75 2h6.69c.464 0 .91.184 1.238.513l3.81 3.81c.328.328.512.773.512 1.237v12.69A1.75 1.75 0 0 1 18.25 22H7.75A1.75 1.75 0 0 1 6 20.25V3.75Z"
+            d="M6.5 3.5h7.586a1.5 1.5 0 0 1 1.06.44l3.414 3.414a1.5 1.5 0 0 1 .44 1.06V19a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19V5A1.5 1.5 0 0 1 6.5 3.5Z"
             stroke="currentColor"
             strokeWidth="1.6"
           />
+          <path d="M8.5 9.5h7M8.5 13h4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
           <path
-            d="M9.5 10.5h5M9.5 14h5M9.5 17.5h3.2"
+            d="m13.2 16.2 1.6 1.6 3.2-3.3"
             stroke="currentColor"
-            strokeWidth="1.6"
+            strokeWidth="1.7"
             strokeLinecap="round"
+            strokeLinejoin="round"
           />
         </svg>
       </div>
       {!collapsed && (
         <div className="min-w-0">
-          <span className="block truncate text-[15px] font-semibold tracking-tight text-[var(--fs-text)] leading-tight">
+          <span className="block truncate text-[16px] font-semibold tracking-tight text-[var(--fs-text)] leading-tight">
             FormSense
           </span>
           {!hideTagline && (
@@ -42,5 +45,36 @@ export const Logo: React.FC<LogoProps> = ({ collapsed = false, hideTagline = fal
         </div>
       )}
     </div>
+  );
+};
+
+/** Subtle decorative 24-spoke wheel motif (never used as logo). */
+export const DecorativeWheelMotif: React.FC<{ className?: string }> = ({
+  className = 'h-8 w-8 text-white/25',
+}) => {
+  const spokes = Array.from({ length: 24 }, (_, i) => i * 15);
+  return (
+    <svg
+      viewBox="0 0 48 48"
+      className={className}
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+    >
+      <circle cx="24" cy="24" r="20" stroke="currentColor" strokeWidth="1.4" />
+      <circle cx="24" cy="24" r="3.5" stroke="currentColor" strokeWidth="1.4" />
+      {spokes.map((deg) => (
+        <line
+          key={deg}
+          x1="24"
+          y1="20.5"
+          x2="24"
+          y2="4"
+          stroke="currentColor"
+          strokeWidth="0.9"
+          transform={`rotate(${deg} 24 24)`}
+        />
+      ))}
+    </svg>
   );
 };

@@ -17,14 +17,13 @@ import {
   type LanguageCode,
   type OcrExtractionResponse,
 } from '../types/formsense';
-import { Badge, Button, Card, EmptyState, Select } from './ui';
+import { Badge, Button, Card, EmptyState } from './ui';
 
 interface AssistantViewProps {
   ocr: OcrExtractionResponse | null;
   analysis: AnalyzeDocumentResponse | null;
   checklist: ChecklistDocumentItem[];
   selectedLanguage: LanguageCode;
-  onChangeLanguage: (lang: LanguageCode) => void;
   onGoToUpload: () => void;
 }
 
@@ -42,7 +41,6 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
   analysis,
   checklist,
   selectedLanguage,
-  onChangeLanguage,
   onGoToUpload,
 }) => {
   const [messages, setMessages] = useState<ChatMessage[]>([
@@ -70,6 +68,8 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
       />
     );
   }
+
+  const langInfo = SUPPORTED_LANGUAGES.find((l) => l.code === selectedLanguage);
 
   const sendQuestion = async (q: string) => {
     const trimmed = q.trim();
@@ -115,8 +115,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Header + Document Context Chip + Language Selector */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div className="space-y-1">
           <h1 className="text-[24px] font-semibold tracking-tight text-[var(--fs-text)]">
             FormSense Assistant
@@ -126,28 +125,16 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
               <FileText className="h-3 w-3" strokeWidth={1.5} />
               {ocr.filename}
             </Badge>
+            <Badge variant="info">
+              Language: {langInfo?.name} ({langInfo?.native})
+            </Badge>
             <span className="text-[12px] text-[var(--fs-text-muted)]">
-              {analysis.fields.length} fields in context
+              Source: Extracted document ({analysis.fields.length} fields)
             </span>
           </div>
         </div>
-
-        <div className="w-44 shrink-0">
-          <Select
-            aria-label="Reply language"
-            value={selectedLanguage}
-            onChange={(e) => onChangeLanguage(e.target.value as LanguageCode)}
-          >
-            {SUPPORTED_LANGUAGES.map((l) => (
-              <option key={l.code} value={l.code}>
-                {l.name} ({l.native})
-              </option>
-            ))}
-          </Select>
-        </div>
       </div>
 
-      {/* Suggested Questions */}
       <div className="flex flex-wrap gap-1.5">
         {SUGGESTED_QUESTIONS.map((q) => (
           <button
@@ -162,7 +149,6 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
         ))}
       </div>
 
-      {/* Chat Transcript */}
       <Card padding="md" className="h-[440px] overflow-y-auto space-y-4">
         {messages.map((m, idx) => {
           const isUser = m.role === 'user';
@@ -203,7 +189,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
         })}
 
         {loading && (
-          <div className="flex items-center gap-2 text-[12px] text-[var(--fs-text-muted)]">
+          <div role="status" aria-live="polite" className="flex items-center gap-2 text-[12px] text-[var(--fs-text-muted)]">
             <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.5} />
             <span>Reading form context...</span>
           </div>
@@ -230,7 +216,6 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
         )}
       </Card>
 
-      {/* Message Input */}
       <form
         onSubmit={(e) => {
           e.preventDefault();

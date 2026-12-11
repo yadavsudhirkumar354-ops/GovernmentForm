@@ -184,6 +184,9 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
           <p className="mt-0.5 text-[14px] text-[var(--fs-text-muted)]">
             Upload an application form to review fields, document requirements, and regional translations.
           </p>
+          <p className="mt-1 text-[11px] text-[var(--fs-text-muted)]">
+            Source: {latestDoc ? `${latestDoc.ocr.filename} · Last updated ${new Date(latestDoc.createdAt).toLocaleString()}` : 'Workspace storage'}
+          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <Button

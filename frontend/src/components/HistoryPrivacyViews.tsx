@@ -11,6 +11,7 @@ import {
 import type { HealthResponse } from '../lib/api';
 import { isSupabaseConfigured } from '../lib/supabase';
 import type { DocumentSessionRecord } from '../types/formsense';
+import type { FontSizePreset } from './PortalChrome';
 import type { ThemePreference } from './Sidebar';
 import {
   Badge,
@@ -184,8 +185,8 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
 };
 
 interface PrivacyAccessibilityViewProps {
-  fontScale: 'normal' | 'large' | 'xl';
-  onChangeFontScale: (s: 'normal' | 'large' | 'xl') => void;
+  fontScale: FontSizePreset;
+  onChangeFontScale: (s: FontSizePreset) => void;
   highContrast: boolean;
   onToggleHighContrast: () => void;
   themePreference: ThemePreference;
@@ -233,9 +234,9 @@ export const PrivacyAccessibilityView: React.FC<PrivacyAccessibilityViewProps> =
             <div className="flex flex-wrap gap-1.5">
               {(
                 [
-                  { id: 'normal', label: 'Normal' },
-                  { id: 'large', label: 'Large' },
-                  { id: 'xl', label: 'Extra large' },
+                  { id: 'small', label: '90% (A−)' },
+                  { id: 'normal', label: '100% (A)' },
+                  { id: 'large', label: '115% (A+)' },
                 ] as const
               ).map((opt) => (
                 <Button

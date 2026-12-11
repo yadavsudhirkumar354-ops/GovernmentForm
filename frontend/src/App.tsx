@@ -3,7 +3,6 @@ import type { User } from '@supabase/supabase-js';
 import {
   Activity,
   AlertTriangle,
-  Globe2,
   LogIn,
   RefreshCw,
   X,
@@ -16,6 +15,12 @@ import { EligibilityView } from './components/EligibilityView';
 import { FieldExplorerView } from './components/FieldExplorerView';
 import { HistoryView, PrivacyAccessibilityView } from './components/HistoryPrivacyViews';
 import { LandingPage } from './components/LandingPage';
+import {
+  CommandSearch,
+  TricolorStripe,
+  UtilityBar,
+  type FontSizePreset,
+} from './components/PortalChrome';
 import { ProgressReportView } from './components/ProgressReportView';
 import { NAV_ITEMS, Sidebar, type ThemePreference } from './components/Sidebar';
 import { Badge, Button, Toast } from './components/ui';
@@ -64,6 +69,8 @@ interface ApiErrorBannerState {
 
 const SIDEBAR_COLLAPSED_KEY = 'formsense_sidebar_collapsed_v1';
 const THEME_PREF_KEY = 'formsense_theme_v1';
+const FONT_SIZE_KEY = 'formsense_font_size_v1';
+const HIGH_CONTRAST_KEY = 'formsense_high_contrast_v1';
 
 export function App() {
   const [activeView, setActiveView] = useState<AppView>('landing');
@@ -106,8 +113,22 @@ export function App() {
   const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(() =>
     typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches
   );
-  const [highContrast, setHighContrast] = useState(false);
-  const [fontScale, setFontScale] = useState<'normal' | 'large' | 'xl'>('normal');
+  const [highContrast, setHighContrast] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(HIGH_CONTRAST_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [fontScale, setFontScale] = useState<FontSizePreset>(() => {
+    try {
+      const saved = localStorage.getItem(FONT_SIZE_KEY);
+      if (saved === 'small' || saved === 'normal' || saved === 'large') return saved;
+    } catch {
+      // ignore
+    }
+    return 'normal';
+  });
   const [supabaseConsent, setSupabaseConsent] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -146,6 +167,15 @@ export function App() {
   }, [themePreference]);
 
   useEffect(() => {
+    try {
+      localStorage.setItem(FONT_SIZE_KEY, fontScale);
+      localStorage.setItem(HIGH_CONTRAST_KEY, String(highContrast));
+    } catch {
+      // ignore
+    }
+  }, [fontScale, highContrast]);
+
+  useEffect(() => {
     if (!supabase) return;
     getCurrentUser().then((u) => {
       setUser(u);
@@ -173,15 +203,16 @@ export function App() {
     const root = document.documentElement;
     root.classList.toggle('theme-dark', effectiveDark);
     root.classList.toggle('high-contrast', highContrast);
-    const scaleVal = fontScale === 'xl' ? '1.18' : fontScale === 'large' ? '1.09' : '1';
+    const scaleVal = fontScale === 'large' ? '1.15' : fontScale === 'small' ? '0.9' : '1';
     root.style.setProperty('--fs-font-scale', scaleVal);
 
     if (user && isSupabaseConfigured) {
+      const dbFont = fontScale === 'large' ? 'large' : 'normal';
       void saveUserPreferencesToSupabase({
         preferred_language: selectedLanguage,
         theme: effectiveDark ? 'dark' : 'light',
         high_contrast: highContrast,
-        font_scale: fontScale,
+        font_scale: dbFont,
         store_documents_consent: supabaseConsent,
       });
     }
@@ -464,10 +495,39 @@ export function App() {
 
   if (activeView === 'landing') {
     return (
-      <LandingPage
-        onStartApp={() => setActiveView('dashboard')}
-        onStartDemo={() => void handleStartDemo()}
-      />
+      <>
+        <LandingPage
+          onStartApp={(initialView) => setActiveView(initialView || 'dashboard')}
+          onStartDemo={() => void handleStartDemo()}
+          history={history}
+          activeSession={activeSession}
+          onSelectSession={(id) => {
+            setActiveSessionId(id);
+            setDraftOcr(null);
+            setActiveView('fields');
+          }}
+          selectedLanguage={selectedLanguage}
+          onChangeLanguage={(l) => void handleChangeLanguage(l)}
+          translating={translating}
+          fontSize={fontScale}
+          onChangeFontSize={setFontScale}
+          highContrast={highContrast}
+          onToggleHighContrast={() => setHighContrast((h) => !h)}
+          user={user}
+          onOpenAuth={() => setAuthModalOpen(true)}
+        />
+        <AuthModal
+          open={authModalOpen}
+          onClose={() => setAuthModalOpen(false)}
+          onAuthenticated={() => {
+            showToast('Signed in to FormSense.');
+            fetchUserHistoryFromSupabase().then((remote) => {
+              if (remote.length > 0) setHistory(remote);
+            });
+          }}
+        />
+        <Toast message={toast} onDismiss={() => setToast(null)} />
+      </>
     );
   }
 
@@ -475,298 +535,301 @@ export function App() {
     NAV_ITEMS.find((item) => item.id === activeView)?.label || 'Overview';
 
   return (
-    <div className="min-h-screen bg-[var(--fs-bg)] text-[var(--fs-text)] flex flex-col lg:flex-row">
-      <Sidebar
-        activeView={activeView}
-        onSelectView={setActiveView}
-        collapsed={sidebarCollapsed}
-        onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
-        activeDocName={activeOcr?.filename}
-        isDemo={activeOcr?.is_demo}
-        themePreference={themePreference}
-        onChangeTheme={setThemePreference}
-        user={user}
-        onOpenAuth={() => setAuthModalOpen(true)}
-        onSignOut={() => {
-          void signOutUser();
-          showToast('Signed out.');
-        }}
-        mobileOpen={mobileMenuOpen}
-        onSetMobileOpen={setMobileMenuOpen}
+    <div className="min-h-screen bg-[var(--fs-bg)] text-[var(--fs-text)] flex flex-col">
+      {/* Portal Top Stripe + Compact 32px Utility Bar (Single Language & Accessibility Controls) */}
+      <TricolorStripe />
+      <UtilityBar
+        compact
+        selectedLanguage={selectedLanguage}
+        onChangeLanguage={(l) => void handleChangeLanguage(l)}
+        translating={translating}
+        fontSize={fontScale}
+        onChangeFontSize={setFontScale}
+        highContrast={highContrast}
+        onToggleHighContrast={() => setHighContrast((h) => !h)}
+        onOpenAccessibility={() => setActiveView('privacy')}
       />
 
-      <div className="flex-1 flex flex-col min-w-0">
-        {/* Clean Utilitarian Top Bar */}
-        <header className="no-print sticky top-0 z-20 border-b border-[var(--fs-border)] bg-[var(--fs-surface)] px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-3">
-          {/* Left: Breadcrumb / Page Title */}
-          <div className="flex items-center gap-2 min-w-0 text-[13px]">
-            <span className="hidden sm:inline text-[var(--fs-text-muted)]">FormSense</span>
-            <span className="hidden sm:inline text-[var(--fs-text-muted)]">/</span>
-            <span className="truncate font-semibold text-[var(--fs-text)]">
-              {currentNavLabel}
-            </span>
-          </div>
+      <div className="flex-1 flex flex-col lg:flex-row min-w-0">
+        <Sidebar
+          activeView={activeView}
+          onSelectView={setActiveView}
+          collapsed={sidebarCollapsed}
+          onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
+          activeDocName={activeOcr?.filename}
+          isDemo={activeOcr?.is_demo}
+          themePreference={themePreference}
+          onChangeTheme={setThemePreference}
+          user={user}
+          onOpenAuth={() => setAuthModalOpen(true)}
+          onSignOut={() => {
+            void signOutUser();
+            showToast('Signed out.');
+          }}
+          mobileOpen={mobileMenuOpen}
+          onSetMobileOpen={setMobileMenuOpen}
+        />
 
-          {/* Right: Single Language Selector + System Status Popover + Account */}
-          <div className="flex items-center gap-2.5 shrink-0">
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setStatusPopoverOpen((o) => !o)}
-                aria-expanded={statusPopoverOpen}
-                aria-label="System status"
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--fs-border)] bg-[var(--fs-surface)] px-2.5 text-[12px] font-medium text-[var(--fs-text-muted)] hover:text-[var(--fs-text)] hover:bg-[var(--fs-surface-subtle)] fs-transition cursor-pointer"
-              >
-                <Activity className="h-3.5 w-3.5" strokeWidth={1.5} />
-                <span className="hidden sm:inline">System status</span>
-              </button>
-
-              {statusPopoverOpen && (
-                <div
-                  role="dialog"
-                  aria-label="System status details"
-                  className="absolute right-0 mt-2 w-64 rounded-xl border border-[var(--fs-border)] bg-[var(--fs-surface)] p-3.5 text-[12px] shadow-sm space-y-2 z-40"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-semibold text-[var(--fs-text)]">System status</span>
-                    <button
-                      type="button"
-                      onClick={() => setStatusPopoverOpen(false)}
-                      className="rounded p-0.5 text-[var(--fs-text-muted)] hover:text-[var(--fs-text)] cursor-pointer"
-                      aria-label="Close system status"
-                    >
-                      <X className="h-3.5 w-3.5" strokeWidth={1.5} />
-                    </button>
-                  </div>
-                  <div className="flex items-center justify-between text-[var(--fs-text-muted)]">
-                    <span>OCR service</span>
-                    <Badge variant={health ? 'success' : 'neutral'}>
-                      {health ? health.ocr_engine.toUpperCase() : 'Offline'}
-                    </Badge>
-                  </div>
-                  <div className="flex items-center justify-between text-[var(--fs-text-muted)]">
-                    <span>AI engine</span>
-                    <Badge variant="info">
-                      {isSupabaseConfigured
-                        ? 'Gemini / Edge'
-                        : health?.llm_provider === 'gemini'
-                        ? 'Gemini'
-                        : 'Demo / Local'}
-                    </Badge>
-                  </div>
-                  <div className="flex items-center justify-between text-[var(--fs-text-muted)]">
-                    <span>Database</span>
-                    <Badge variant={isSupabaseConfigured ? 'success' : 'neutral'}>
-                      {isSupabaseConfigured ? 'Supabase' : 'Local'}
-                    </Badge>
-                  </div>
-                </div>
-              )}
+        <div className="flex-1 flex flex-col min-w-0">
+          {/* App Top Bar: Breadcrumb Left, Search Center, System Status + Sign in Right */}
+          <header className="no-print sticky top-0 z-20 border-b border-[var(--fs-border)] bg-[var(--fs-surface)] px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 min-w-0 text-[13px]">
+              <span className="hidden sm:inline text-[var(--fs-text-muted)]">FormSense</span>
+              <span className="hidden sm:inline text-[var(--fs-text-muted)]">/</span>
+              <span className="truncate font-semibold text-[var(--fs-text)]">
+                {currentNavLabel}
+              </span>
             </div>
 
-            {/* Single Source of Truth Language Selector */}
-            <div className="flex items-center gap-1.5">
-              <Globe2
-                className="hidden sm:block h-4 w-4 text-[var(--fs-text-muted)] shrink-0"
-                strokeWidth={1.5}
+            <div className="hidden md:flex flex-1 justify-center px-4">
+              <CommandSearch
+                history={history}
+                activeSession={activeSession}
+                onSelectView={setActiveView}
+                onSelectSession={(id) => {
+                  setActiveSessionId(id);
+                  setDraftOcr(null);
+                }}
+                onStartDemo={() => void handleStartDemo()}
               />
-              <select
-                aria-label="Language selector"
-                value={selectedLanguage}
-                disabled={translating}
-                onChange={(e) => void handleChangeLanguage(e.target.value as LanguageCode)}
-                className="h-8 rounded-lg border border-[var(--fs-border-strong)] bg-[var(--fs-surface)] px-2.5 text-[13px] font-medium text-[var(--fs-text)] cursor-pointer"
-              >
-                {SUPPORTED_LANGUAGES.map((l) => (
-                  <option key={l.code} value={l.code}>
-                    {l.name} ({l.native})
-                  </option>
-                ))}
-              </select>
             </div>
 
-            {!user && (
-              <Button
-                variant="secondary"
-                size="sm"
-                icon={<LogIn className="h-3.5 w-3.5" strokeWidth={1.5} />}
-                onClick={() => setAuthModalOpen(true)}
-              >
-                Sign in
-              </Button>
-            )}
-          </div>
-        </header>
-
-        {/* Global Retryable Error Alert */}
-        {apiError && (
-          <div className="no-print mx-auto mt-4 w-full max-w-7xl px-4 sm:px-6 lg:px-8">
-            <div
-              role="alert"
-              className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-[var(--fs-danger-border)] bg-[var(--fs-danger-bg)] p-4 text-[var(--fs-danger-text)]"
-            >
-              <div className="flex items-start gap-2.5">
-                <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" strokeWidth={1.5} />
-                <div className="text-[13px]">
-                  <p className="font-semibold">
-                    {apiError.title}
-                    {apiError.code ? ` (${apiError.code})` : ''}
-                  </p>
-                  <p className="mt-0.5">{apiError.message}</p>
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                {apiError.retry && (
-                  <Button
-                    variant="danger"
-                    size="sm"
-                    icon={<RefreshCw className="h-3.5 w-3.5" strokeWidth={1.5} />}
-                    onClick={apiError.retry}
-                  >
-                    Retry
-                  </Button>
-                )}
+            <div className="flex items-center gap-2 shrink-0">
+              <div className="relative">
                 <button
                   type="button"
-                  onClick={() => setApiError(null)}
-                  className="rounded p-1 hover:opacity-80 cursor-pointer"
-                  aria-label="Dismiss error"
+                  onClick={() => setStatusPopoverOpen((o) => !o)}
+                  aria-expanded={statusPopoverOpen}
+                  aria-label="System status"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--fs-border)] bg-[var(--fs-surface)] px-2.5 text-[12px] font-medium text-[var(--fs-text-muted)] hover:text-[var(--fs-text)] hover:bg-[var(--fs-surface-subtle)] fs-transition cursor-pointer"
                 >
-                  <X className="h-4 w-4" strokeWidth={1.5} />
+                  <Activity className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  <span className="hidden sm:inline">System status</span>
                 </button>
+
+                {statusPopoverOpen && (
+                  <div
+                    role="dialog"
+                    aria-label="System status details"
+                    className="absolute right-0 mt-2 w-64 rounded-xl border border-[var(--fs-border)] bg-[var(--fs-surface)] p-3.5 text-[12px] shadow-sm space-y-2 z-40"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-[var(--fs-text)]">System status</span>
+                      <button
+                        type="button"
+                        onClick={() => setStatusPopoverOpen(false)}
+                        className="rounded p-0.5 text-[var(--fs-text-muted)] hover:text-[var(--fs-text)] cursor-pointer"
+                        aria-label="Close system status"
+                      >
+                        <X className="h-3.5 w-3.5" strokeWidth={1.5} />
+                      </button>
+                    </div>
+                    <div className="flex items-center justify-between text-[var(--fs-text-muted)]">
+                      <span>OCR service</span>
+                      <Badge variant={health ? 'success' : 'neutral'}>
+                        {health ? health.ocr_engine.toUpperCase() : 'Offline'}
+                      </Badge>
+                    </div>
+                    <div className="flex items-center justify-between text-[var(--fs-text-muted)]">
+                      <span>AI engine</span>
+                      <Badge variant="info">
+                        {isSupabaseConfigured
+                          ? 'Gemini / Edge'
+                          : health?.llm_provider === 'gemini'
+                          ? 'Gemini'
+                          : 'Demo / Local'}
+                      </Badge>
+                    </div>
+                    <div className="flex items-center justify-between text-[var(--fs-text-muted)]">
+                      <span>Database</span>
+                      <Badge variant={isSupabaseConfigured ? 'success' : 'neutral'}>
+                        {isSupabaseConfigured ? 'Supabase' : 'Local'}
+                      </Badge>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {!user && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  icon={<LogIn className="h-3.5 w-3.5" strokeWidth={1.5} />}
+                  onClick={() => setAuthModalOpen(true)}
+                >
+                  Sign in
+                </Button>
+              )}
+            </div>
+          </header>
+
+          {apiError && (
+            <div className="no-print mx-auto mt-4 w-full max-w-7xl px-4 sm:px-6 lg:px-8">
+              <div
+                role="alert"
+                className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-[var(--fs-danger-border)] bg-[var(--fs-danger-bg)] p-4 text-[var(--fs-danger-text)]"
+              >
+                <div className="flex items-start gap-2.5">
+                  <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" strokeWidth={1.5} />
+                  <div className="text-[13px]">
+                    <p className="font-semibold">
+                      {apiError.title}
+                      {apiError.code ? ` (${apiError.code})` : ''}
+                    </p>
+                    <p className="mt-0.5">{apiError.message}</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  {apiError.retry && (
+                    <Button
+                      variant="danger"
+                      size="sm"
+                      icon={<RefreshCw className="h-3.5 w-3.5" strokeWidth={1.5} />}
+                      onClick={apiError.retry}
+                    >
+                      Retry
+                    </Button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setApiError(null)}
+                    className="rounded p-1 hover:opacity-80 cursor-pointer"
+                    aria-label="Dismiss error"
+                  >
+                    <X className="h-4 w-4" strokeWidth={1.5} />
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
-        )}
-
-        {/* Main Workspace Content */}
-        <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8 max-w-7xl w-full mx-auto">
-          {activeView === 'dashboard' && (
-            <DashboardOverview
-              history={history}
-              activities={activities}
-              onNavigate={setActiveView}
-              onStartDemo={() => void handleStartDemo()}
-              onSelectSession={(id) => {
-                setActiveSessionId(id);
-                setDraftOcr(null);
-                setActiveView('fields');
-              }}
-              onDeleteSession={handleDeleteSession}
-              demoLoading={demoLoading}
-            />
           )}
 
-          {activeView === 'upload' && (
-            <UploadOcrView
-              currentOcr={activeOcr}
-              onOcrComplete={handleOcrComplete}
-              onRunAnalysis={handleRunAnalysis}
-              onLoadDemo={handleStartDemo}
-              analyzing={analyzing}
-            />
-          )}
+          <main id="main-content" className="flex-1 px-4 py-6 sm:px-6 lg:px-8 max-w-7xl w-full mx-auto">
+            {activeView === 'dashboard' && (
+              <DashboardOverview
+                history={history}
+                activities={activities}
+                onNavigate={setActiveView}
+                onStartDemo={() => void handleStartDemo()}
+                onSelectSession={(id) => {
+                  setActiveSessionId(id);
+                  setDraftOcr(null);
+                  setActiveView('fields');
+                }}
+                onDeleteSession={handleDeleteSession}
+                demoLoading={demoLoading}
+              />
+            )}
 
-          {activeView === 'fields' && (
-            <FieldExplorerView
-              analysis={activeAnalysis}
-              selectedLanguage={selectedLanguage}
-              translating={translating}
-              bookmarkedIds={activeSession?.bookmarkedFieldIds || []}
-              onToggleBookmark={handleToggleBookmark}
-              onGoToUpload={() => setActiveView('upload')}
-            />
-          )}
+            {activeView === 'upload' && (
+              <UploadOcrView
+                currentOcr={activeOcr}
+                onOcrComplete={handleOcrComplete}
+                onRunAnalysis={handleRunAnalysis}
+                onLoadDemo={handleStartDemo}
+                analyzing={analyzing}
+              />
+            )}
 
-          {activeView === 'checklist' && (
-            <ChecklistView
-              formTitle={activeAnalysis?.form_title}
-              checklist={activeSession?.checklist || []}
-              onUpdateStatus={handleUpdateChecklistStatus}
-              onGoToUpload={() => setActiveView('upload')}
-              onNavigate={setActiveView}
-            />
-          )}
+            {activeView === 'fields' && (
+              <FieldExplorerView
+                analysis={activeAnalysis}
+                selectedLanguage={selectedLanguage}
+                translating={translating}
+                bookmarkedIds={activeSession?.bookmarkedFieldIds || []}
+                onToggleBookmark={handleToggleBookmark}
+                onGoToUpload={() => setActiveView('upload')}
+              />
+            )}
 
-          {activeView === 'eligibility' && (
-            <EligibilityView
-              analysis={activeAnalysis}
-              selectedLanguage={selectedLanguage}
-              savedResult={activeSession?.eligibilityResult}
-              onSaveResult={handleSaveEligibilityResult}
-              onGoToUpload={() => setActiveView('upload')}
-            />
-          )}
+            {activeView === 'checklist' && (
+              <ChecklistView
+                formTitle={activeAnalysis?.form_title}
+                checklist={activeSession?.checklist || []}
+                onUpdateStatus={handleUpdateChecklistStatus}
+                onGoToUpload={() => setActiveView('upload')}
+                onNavigate={setActiveView}
+              />
+            )}
 
-          {activeView === 'assistant' && (
-            <AssistantView
-              ocr={activeOcr}
-              analysis={activeAnalysis}
-              checklist={activeSession?.checklist || []}
-              selectedLanguage={selectedLanguage}
-              onChangeLanguage={(l) => void handleChangeLanguage(l)}
-              onGoToUpload={() => setActiveView('upload')}
-            />
-          )}
+            {activeView === 'eligibility' && (
+              <EligibilityView
+                analysis={activeAnalysis}
+                selectedLanguage={selectedLanguage}
+                savedResult={activeSession?.eligibilityResult}
+                onSaveResult={handleSaveEligibilityResult}
+                onGoToUpload={() => setActiveView('upload')}
+              />
+            )}
 
-          {activeView === 'tracker' && (
-            <ProgressReportView
-              ocr={activeOcr}
-              analysis={activeAnalysis}
-              checklist={activeSession?.checklist || []}
-              eligibilityResult={activeSession?.eligibilityResult}
-              selectedLanguage={selectedLanguage}
-              completedSteps={activeSession?.completedSteps || []}
-              onToggleStep={handleToggleStep}
-              onRecordExport={() => {
-                if (activeSession) {
-                  updateSession(activeSession.id, (prev) => ({
-                    ...prev,
-                    completedSteps: Array.from(new Set([...prev.completedSteps, 6])),
-                    status: 'completed',
-                  }));
-                }
-                logActivity('PDF report exported', activeOcr?.filename || 'FormSense Report');
-                showToast('Downloaded FormSense PDF report.');
-              }}
-              onGoToUpload={() => setActiveView('upload')}
-            />
-          )}
+            {activeView === 'assistant' && (
+              <AssistantView
+                ocr={activeOcr}
+                analysis={activeAnalysis}
+                checklist={activeSession?.checklist || []}
+                selectedLanguage={selectedLanguage}
+                onGoToUpload={() => setActiveView('upload')}
+              />
+            )}
 
-          {activeView === 'history' && (
-            <HistoryView
-              history={history}
-              onSelectSession={(id) => {
-                setActiveSessionId(id);
-                setDraftOcr(null);
-                setActiveView('fields');
-              }}
-              onDeleteSession={handleDeleteSession}
-            />
-          )}
+            {activeView === 'tracker' && (
+              <ProgressReportView
+                ocr={activeOcr}
+                analysis={activeAnalysis}
+                checklist={activeSession?.checklist || []}
+                eligibilityResult={activeSession?.eligibilityResult}
+                selectedLanguage={selectedLanguage}
+                completedSteps={activeSession?.completedSteps || []}
+                onToggleStep={handleToggleStep}
+                onRecordExport={() => {
+                  if (activeSession) {
+                    updateSession(activeSession.id, (prev) => ({
+                      ...prev,
+                      completedSteps: Array.from(new Set([...prev.completedSteps, 6])),
+                      status: 'completed',
+                    }));
+                  }
+                  logActivity('PDF report exported', activeOcr?.filename || 'FormSense Report');
+                  showToast('Downloaded FormSense PDF report.');
+                }}
+                onGoToUpload={() => setActiveView('upload')}
+              />
+            )}
 
-          {activeView === 'privacy' && (
-            <PrivacyAccessibilityView
-              fontScale={fontScale}
-              onChangeFontScale={setFontScale}
-              highContrast={highContrast}
-              onToggleHighContrast={() => setHighContrast((h) => !h)}
-              themePreference={themePreference}
-              onChangeTheme={setThemePreference}
-              supabaseConsent={supabaseConsent}
-              onToggleSupabaseConsent={() => setSupabaseConsent((c) => !c)}
-              health={health}
-              onWipeAllData={() => {
-                clearAllLocalData();
-                setHistory([]);
-                setActivities([]);
-                setActiveSessionId(null);
-                setDraftOcr(null);
-                showToast('All local documents and activity cleared.');
-              }}
-            />
-          )}
-        </main>
+            {activeView === 'history' && (
+              <HistoryView
+                history={history}
+                onSelectSession={(id) => {
+                  setActiveSessionId(id);
+                  setDraftOcr(null);
+                  setActiveView('fields');
+                }}
+                onDeleteSession={handleDeleteSession}
+              />
+            )}
+
+            {activeView === 'privacy' && (
+              <PrivacyAccessibilityView
+                fontScale={fontScale}
+                onChangeFontScale={setFontScale}
+                highContrast={highContrast}
+                onToggleHighContrast={() => setHighContrast((h) => !h)}
+                themePreference={themePreference}
+                onChangeTheme={setThemePreference}
+                supabaseConsent={supabaseConsent}
+                onToggleSupabaseConsent={() => setSupabaseConsent((c) => !c)}
+                health={health}
+                onWipeAllData={() => {
+                  clearAllLocalData();
+                  setHistory([]);
+                  setActivities([]);
+                  setActiveSessionId(null);
+                  setDraftOcr(null);
+                  showToast('All local documents and activity cleared.');
+                }}
+              />
+            )}
+          </main>
+        </div>
       </div>
 
       <AuthModal

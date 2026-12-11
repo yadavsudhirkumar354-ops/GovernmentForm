@@ -9,10 +9,14 @@
     --fs-border-strong: #d1d5db;
     --fs-text: #111827;
     --fs-text-muted: #6b7280;
+    --fs-navy: #0b2a5b;
+    --fs-soft-blue: #eaf1fb;
+    --fs-saffron: #ff9933;
+    --fs-india-green: #138808;
     --fs-primary: #1d4ed8;
-    --fs-primary-strong: #1e3a8a;
-    --fs-primary-tint: #eff4ff;
-    --fs-primary-tint-text: #1e3a8a;
+    --fs-primary-strong: #0b2a5b;
+    --fs-primary-tint: #eaf1fb;
+    --fs-primary-tint-text: #0b2a5b;
     --fs-success-bg: #ecfdf5;
     --fs-success-text: #065f46;
     --fs-success-border: #a7f3d0;
@@ -33,6 +37,8 @@
     --fs-border-strong: #374357;
     --fs-text: #f3f4f6;
     --fs-text-muted: #9ca3af;
+    --fs-navy: #081d40;
+    --fs-soft-blue: #152238;
     --fs-primary: #3b82f6;
     --fs-primary-strong: #60a5fa;
     --fs-primary-tint: #172542;
@@ -56,10 +62,21 @@
     --fs-border-strong: #000000;
     --fs-text: #000000;
     --fs-text-muted: #1f2937;
-    --fs-primary: #0037b3;
-    --fs-primary-strong: #002375;
+    --fs-navy: #001845;
+    --fs-soft-blue: #e6f0ff;
+    --fs-primary: #002f87;
+    --fs-primary-strong: #001845;
     --fs-primary-tint: #dbeafe;
-    --fs-primary-tint-text: #002375;
+    --fs-primary-tint-text: #001845;
+    --fs-success-bg: #e6f9f0;
+    --fs-success-text: #004d2c;
+    --fs-success-border: #004d2c;
+    --fs-warn-bg: #fff8db;
+    --fs-warn-text: #593a00;
+    --fs-warn-border: #593a00;
+    --fs-danger-bg: #ffe8e8;
+    --fs-danger-text: #7a0000;
+    --fs-danger-border: #7a0000;
   }
 
   .theme-dark.high-contrast {
@@ -69,7 +86,9 @@
     --fs-border: #ffffff;
     --fs-border-strong: #ffffff;
     --fs-text: #ffffff;
-    --fs-text-muted: #e5e7eb;
+    --fs-text-muted: #f3f4f6;
+    --fs-navy: #000b24;
+    --fs-soft-blue: #0e1a33;
     --fs-primary: #93c5fd;
     --fs-primary-strong: #bfdbfe;
     --fs-primary-tint: #172554;
@@ -89,7 +108,6 @@
     line-height: 1.5;
   }
 
-  /* Accessible 2px offset focus rings across all interactive elements */
   a:focus-visible,
   button:focus-visible,
   input:focus-visible,

@@ -42,21 +42,42 @@ interface SidebarProps {
   onSetMobileOpen: (open: boolean) => void;
 }
 
-export const NAV_ITEMS: {
-  id: AppView;
-  label: string;
-  icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
+export const NAV_GROUPS: {
+  group: string;
+  items: {
+    id: AppView;
+    label: string;
+    icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
+  }[];
 }[] = [
-  { id: 'dashboard', label: 'Overview', icon: LayoutDashboard },
-  { id: 'upload', label: 'Upload Documents', icon: UploadCloud },
-  { id: 'fields', label: 'Field Explorer', icon: FileSearch },
-  { id: 'checklist', label: 'Document Checklist', icon: FileCheck2 },
-  { id: 'eligibility', label: 'Eligibility Checker', icon: CheckSquare },
-  { id: 'assistant', label: 'FormSense Assistant', icon: MessageSquare },
-  { id: 'tracker', label: 'Progress & Reports', icon: ListChecks },
-  { id: 'history', label: 'Document History', icon: History },
-  { id: 'privacy', label: 'Privacy & Accessibility', icon: Shield },
+  {
+    group: 'Workspace',
+    items: [
+      { id: 'dashboard', label: 'Overview', icon: LayoutDashboard },
+      { id: 'upload', label: 'Upload Documents', icon: UploadCloud },
+      { id: 'fields', label: 'Field Explorer', icon: FileSearch },
+      { id: 'checklist', label: 'Document Checklist', icon: FileCheck2 },
+      { id: 'eligibility', label: 'Eligibility Checker', icon: CheckSquare },
+    ],
+  },
+  {
+    group: 'Assistant',
+    items: [{ id: 'assistant', label: 'FormSense Assistant', icon: MessageSquare }],
+  },
+  {
+    group: 'Insights',
+    items: [
+      { id: 'tracker', label: 'Progress & Reports', icon: ListChecks },
+      { id: 'history', label: 'Document History', icon: History },
+    ],
+  },
+  {
+    group: 'Settings',
+    items: [{ id: 'privacy', label: 'Privacy & Accessibility', icon: Shield }],
+  },
 ];
+
+export const NAV_ITEMS = NAV_GROUPS.flatMap((g) => g.items);
 
 function getInitials(user: User): string {
   const name = (user.user_metadata?.full_name as string | undefined) || user.email || 'U';
@@ -126,7 +147,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             )}
           </div>
 
-          {/* Active Document Context (subtle, utilitarian) */}
+          {/* Active Document Context */}
           {activeDocName && !isCollapsed && (
             <div className="rounded-lg border border-[var(--fs-border)] bg-[var(--fs-surface-subtle)] px-3 py-2">
               <div className="flex items-center justify-between gap-2">
@@ -145,46 +166,54 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
           )}
 
-          {/* Navigation Links */}
-          <nav aria-label="Main navigation" className="space-y-0.5">
-            {NAV_ITEMS.map((item) => {
-              const Icon = item.icon;
-              const active = activeView === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => {
-                    onSelectView(item.id);
-                    onSetMobileOpen(false);
-                  }}
-                  title={isCollapsed ? item.label : undefined}
-                  aria-current={active ? 'page' : undefined}
-                  className={`relative flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-medium fs-transition cursor-pointer ${
-                    isCollapsed ? 'justify-center' : ''
-                  } ${
-                    active
-                      ? 'bg-[var(--fs-primary-tint)] text-[var(--fs-primary-tint-text)] font-semibold'
-                      : 'text-[var(--fs-text-muted)] hover:bg-[var(--fs-surface-subtle)] hover:text-[var(--fs-text)]'
-                  }`}
-                >
-                  {active && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r bg-[var(--fs-primary)]"
-                    />
-                  )}
-                  <Icon className="h-4 w-4 shrink-0" strokeWidth={1.5} />
-                  {!isCollapsed && <span className="truncate">{item.label}</span>}
-                </button>
-              );
-            })}
+          {/* Grouped Navigation */}
+          <nav aria-label="Workspace navigation" className="space-y-3">
+            {NAV_GROUPS.map((grp) => (
+              <div key={grp.group} className="space-y-0.5">
+                {!isCollapsed && (
+                  <p className="px-2.5 pb-0.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--fs-text-muted)]">
+                    {grp.group}
+                  </p>
+                )}
+                {grp.items.map((item) => {
+                  const Icon = item.icon;
+                  const active = activeView === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        onSelectView(item.id);
+                        onSetMobileOpen(false);
+                      }}
+                      title={isCollapsed ? item.label : undefined}
+                      aria-current={active ? 'page' : undefined}
+                      className={`relative flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[13px] font-medium fs-transition cursor-pointer ${
+                        isCollapsed ? 'justify-center' : ''
+                      } ${
+                        active
+                          ? 'bg-[var(--fs-primary-tint)] text-[var(--fs-primary-tint-text)] font-semibold'
+                          : 'text-[var(--fs-text-muted)] hover:bg-[var(--fs-surface-subtle)] hover:text-[var(--fs-text)]'
+                      }`}
+                    >
+                      {active && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute left-0 top-1 bottom-1 w-[3px] rounded-r bg-[var(--fs-primary)]"
+                        />
+                      )}
+                      <Icon className="h-4 w-4 shrink-0" strokeWidth={1.5} />
+                      {!isCollapsed && <span className="truncate">{item.label}</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
           </nav>
         </div>
 
-        {/* Bottom Section: User Profile, Theme Switch, Quiet Landing Link */}
-        <div className="border-t border-[var(--fs-border)] p-3 space-y-2.5">
-          {/* Theme Switch: Light / Dark / System */}
+        {/* Bottom Section */}
+        <div className="border-t border-[var(--fs-border)] p-3 space-y-2">
           {!isCollapsed ? (
             <div
               role="group"
@@ -244,10 +273,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </button>
           )}
 
-          {/* User Profile Block */}
           {user ? (
             <div
-              className={`flex items-center gap-2.5 rounded-lg border border-[var(--fs-border)] p-2 ${
+              className={`flex items-center gap-2 rounded-lg border border-[var(--fs-border)] p-2 ${
                 isCollapsed ? 'justify-center' : 'justify-between'
               }`}
             >
@@ -292,7 +320,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </button>
           )}
 
-          {/* Quiet Link Back to Landing Page */}
           <button
             type="button"
             onClick={() => {
@@ -314,7 +341,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   return (
     <>
-      {/* Mobile Top Header (< lg) */}
       <div className="no-print sticky top-0 z-30 flex items-center justify-between border-b border-[var(--fs-border)] bg-[var(--fs-surface)] px-4 py-2.5 lg:hidden">
         <button
           type="button"
@@ -328,16 +354,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <div className="w-8" aria-hidden="true" />
       </div>
 
-      {/* Desktop Fixed Collapsible Sidebar (240px <-> 64px) */}
       <aside
-        className={`no-print hidden lg:block shrink-0 border-r border-[var(--fs-border)] bg-[var(--fs-surface)] sticky top-0 h-screen overflow-y-auto fs-transition ${
+        className={`no-print hidden lg:block shrink-0 border-r border-[var(--fs-border)] bg-[var(--fs-surface)] sticky top-0 h-[calc(100vh-35px)] overflow-y-auto fs-transition ${
           collapsed ? 'w-[64px]' : 'w-[240px]'
         }`}
       >
         {renderNav(false)}
       </aside>
 
-      {/* Mobile Drawer */}
       {mobileOpen && (
         <div className="no-print fixed inset-0 z-50 flex lg:hidden">
           <div
