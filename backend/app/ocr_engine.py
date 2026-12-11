@@ -49,8 +49,8 @@ def validate_upload(filename: str, content: bytes, max_bytes: int) -> str:
         limit_mb = max_bytes // (1024 * 1024)
         raise ValueError(f"File exceeds the maximum allowed size of {limit_mb} MB.")
 
-    # Verify magic bytes
-    if ext == "pdf" and not content[:5].startswith(b"%PDF-"):
+    # Verify magic bytes (PDF spec allows %PDF- within first 1024 bytes)
+    if ext == "pdf" and b"%PDF-" not in content[:1024]:
         raise ValueError("File extension is .pdf, but file header is not a valid PDF document.")
     if ext in {"jpg", "jpeg"} and not content[:3].startswith(b"\xff\xd8\xff"):
         raise ValueError("File extension is .jpg/.jpeg, but content is not a valid JPEG image.")
@@ -73,9 +73,20 @@ def _pil_to_data_url(img: Image.Image, max_width: int = 1000) -> str:
     return f"data:image/png;base64,{b64}"
 
 
+def _to_white_rgb(img: Image.Image) -> Image.Image:
+    """Convert image to RGB, compositing any alpha transparency onto white background."""
+    img = ImageOps.exif_transpose(img)
+    if img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info):
+        rgba = img.convert("RGBA")
+        bg = Image.new("RGB", rgba.size, (255, 255, 255))
+        bg.paste(rgba, mask=rgba.split()[3])
+        return bg
+    return img.convert("RGB")
+
+
 def _run_easyocr_on_image(img: Image.Image) -> Tuple[str, float]:
     """Run EasyOCR on a PIL Image and return reconstructed text and average confidence."""
-    rgb = ImageOps.exif_transpose(img).convert("RGB")
+    rgb = _to_white_rgb(img)
     # Upscale very small images so small form labels are readable by OCR
     if rgb.width < 900:
         scale = min(2.0, 1100.0 / max(1, rgb.width))
@@ -298,7 +309,7 @@ def process_document(filename: str, content: bytes, max_bytes: int) -> OcrExtrac
         except Exception as exc:
             raise ValueError(f"Could not decode image file: {exc}") from exc
 
-        img = ImageOps.exif_transpose(img).convert("RGB")
+        img = _to_white_rgb(img)
         preview_images.append(_pil_to_data_url(img))
         ocr_txt, conf = _run_easyocr_on_image(img)
         if ocr_txt:

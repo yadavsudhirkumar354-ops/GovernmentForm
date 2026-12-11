@@ -232,6 +232,7 @@ export function App() {
   };
 
   const reportApiError = (err: unknown, fallbackTitle: string, retryFn?: () => void) => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
     if (err instanceof FormSenseApiError) {
       let friendlyTitle = fallbackTitle;
       if (err.code === 'GEMINI_INVALID_KEY') friendlyTitle = 'Invalid Gemini API key';

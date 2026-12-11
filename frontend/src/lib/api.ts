@@ -44,13 +44,14 @@ export async function fetchHealth(): Promise<HealthResponse> {
   return handleJson<HealthResponse>(res);
 }
 
-export function uploadWithProgress(
+function sendExtractXhr(
+  url: string,
   file: File,
   onProgress: (pct: number) => void
 ): Promise<OcrExtractionResponse> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', `${API_BASE}/api/documents/extract`);
+    xhr.open('POST', url);
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) {
         const pct = Math.min(92, Math.round((e.loaded / e.total) * 90));
@@ -84,13 +85,41 @@ export function uploadWithProgress(
       reject(
         new FormSenseApiError(
           'Network error contacting FormSense OCR backend. Verify FastAPI is running on port 8000.',
-          'NETWORK_ERROR'
+          'NETWORK_ERROR',
+          0
         )
       );
     const formData = new FormData();
     formData.append('file', file);
     xhr.send(formData);
   });
+}
+
+export async function uploadWithProgress(
+  file: File,
+  onProgress: (pct: number) => void
+): Promise<OcrExtractionResponse> {
+  try {
+    return await sendExtractXhr(`${API_BASE}/api/documents/extract`, file, onProgress);
+  } catch (err) {
+    if (API_BASE && err instanceof FormSenseApiError && err.code === 'NETWORK_ERROR') {
+      return sendExtractXhr('/api/documents/extract', file, onProgress);
+    }
+    throw err;
+  }
+}
+
+let edgeFunctionsUnavailableUntil = 0;
+
+function isEdgeUnavailableError(err: unknown): boolean {
+  if (!(err instanceof FormSenseApiError)) return false;
+  // Undeployed Supabase Edge Functions return HTTP 404 on OPTIONS preflight,
+  // which browsers surface as a CORS TypeError ("NETWORK_ERROR", status 0).
+  return (
+    err.status === 404 ||
+    err.code === 'NETWORK_ERROR' ||
+    err.code === 'GEMINI_NOT_CONFIGURED'
+  );
 }
 
 async function callEdgeOrBackend<T>(
@@ -105,13 +134,12 @@ async function callEdgeOrBackend<T>(
   backendFallback: () => Promise<T>,
   preferEdgeFunctions = true
 ): Promise<T> {
-  if (isSupabaseConfigured && preferEdgeFunctions) {
+  if (isSupabaseConfigured && preferEdgeFunctions && Date.now() > edgeFunctionsUnavailableUntil) {
     try {
       return await invokeEdgeFunction<T>(edgeFn, edgePayload);
     } catch (err) {
-      // Only fall back to FastAPI backend if the Edge Function itself is not deployed yet (HTTP 404).
-      // Any Gemini API errors (invalid key, quota, invalid JSON) are always surfaced honestly.
-      if (err instanceof FormSenseApiError && err.status === 404) {
+      if (isEdgeUnavailableError(err)) {
+        edgeFunctionsUnavailableUntil = Date.now() + 60_000;
         return backendFallback();
       }
       throw err;
@@ -251,7 +279,7 @@ export async function translateDocumentFields(params: {
 
   if (params.is_demo) return runBackend();
 
-  if (isSupabaseConfigured && params.preferEdgeFunctions !== false) {
+  if (isSupabaseConfigured && params.preferEdgeFunctions !== false && Date.now() > edgeFunctionsUnavailableUntil) {
     try {
       const edgeRes = await invokeEdgeFunction<{
         target_language: LanguageCode;
@@ -290,7 +318,8 @@ export async function translateDocumentFields(params: {
         })),
       };
     } catch (err) {
-      if (err instanceof FormSenseApiError && err.status === 404) {
+      if (isEdgeUnavailableError(err)) {
+        edgeFunctionsUnavailableUntil = Date.now() + 60_000;
         return runBackend();
       }
       throw err;
