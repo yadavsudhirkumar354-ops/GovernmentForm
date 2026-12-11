@@ -173,73 +173,77 @@ export async function saveSessionToSupabaseDb(
   storagePath?: string | null
 ): Promise<void> {
   if (!supabase || !consented) return;
-  const user = await getCurrentUser();
-  if (!user) return;
+  try {
+    const user = await getCurrentUser();
+    if (!user) return;
 
-  await supabase.from('documents').upsert({
-    id: record.id,
-    user_id: user.id,
-    filename: record.ocr.filename,
-    file_type: record.ocr.file_type,
-    storage_path: storagePath ?? record.storagePath ?? null,
-    page_count: record.ocr.page_count,
-    ocr_engine_used: record.ocr.ocr_engine_used,
-    detected_language: record.ocr.detected_language,
-    average_confidence: record.ocr.average_confidence,
-    unreadable_or_unclear: record.ocr.unreadable_or_unclear,
-    extracted_text: record.ocr.extracted_text,
-    status: record.status,
-    created_at: record.createdAt,
-  });
-
-  await supabase.from('document_analysis').upsert(
-    {
-      document_id: record.id,
+    await supabase.from('documents').upsert({
+      id: record.id,
       user_id: user.id,
-      document_title: record.analysis.form_title,
-      detected_language: record.ocr.detected_language_name,
-      target_language: record.analysis.target_language,
-      summary: record.analysis.summary,
-      analysis_provider: record.analysis.analysis_mode,
-      raw_json: record.analysis,
-    },
-    { onConflict: 'document_id,user_id' }
-  );
-
-  if (record.analysis.fields.length > 0) {
-    const rows = record.analysis.fields.map((f: FormFieldExplanation) => ({
-      document_id: record.id,
-      user_id: user.id,
-      field_id: f.id,
-      field_name: f.original_field,
-      simple_explanation: f.simple_explanation,
-      kannada_explanation: f.kannada_explanation,
-      selected_language: f.selected_language_code,
-      selected_language_explanation: f.selected_language_explanation,
-      example: f.example,
-      mandatory: f.mandatory_status,
-      instructions: f.instructions,
-      common_mistakes: f.common_mistakes,
-      is_bookmarked: record.bookmarkedFieldIds.includes(f.id),
-    }));
-    await supabase.from('saved_explanations').upsert(rows, {
-      onConflict: 'document_id,user_id,field_id',
+      filename: record.ocr.filename,
+      file_type: record.ocr.file_type,
+      storage_path: storagePath ?? record.storagePath ?? null,
+      page_count: record.ocr.page_count,
+      ocr_engine_used: record.ocr.ocr_engine_used,
+      detected_language: record.ocr.detected_language,
+      average_confidence: record.ocr.average_confidence,
+      unreadable_or_unclear: record.ocr.unreadable_or_unclear,
+      extracted_text: record.ocr.extracted_text,
+      status: record.status,
+      created_at: record.createdAt,
     });
-  }
 
-  if (record.checklist.length > 0) {
-    const chkRows = record.checklist.map((c: ChecklistDocumentItem) => ({
-      document_id: record.id,
-      user_id: user.id,
-      item_id: c.id,
-      item_name: c.name,
-      requirement_type: c.requirement_type,
-      reason_from_form: c.reason_from_form,
-      status: c.status,
-    }));
-    await supabase.from('document_checklists').upsert(chkRows, {
-      onConflict: 'document_id,user_id,item_id',
-    });
+    await supabase.from('document_analysis').upsert(
+      {
+        document_id: record.id,
+        user_id: user.id,
+        document_title: record.analysis.form_title,
+        detected_language: record.ocr.detected_language_name,
+        target_language: record.analysis.target_language,
+        summary: record.analysis.summary,
+        analysis_provider: record.analysis.analysis_mode,
+        raw_json: record.analysis,
+      },
+      { onConflict: 'document_id,user_id' }
+    );
+
+    if (record.analysis.fields.length > 0) {
+      const rows = record.analysis.fields.map((f: FormFieldExplanation) => ({
+        document_id: record.id,
+        user_id: user.id,
+        field_id: f.id,
+        field_name: f.original_field,
+        simple_explanation: f.simple_explanation,
+        kannada_explanation: f.kannada_explanation,
+        selected_language: f.selected_language_code,
+        selected_language_explanation: f.selected_language_explanation,
+        example: f.example,
+        mandatory: f.mandatory_status,
+        instructions: f.instructions,
+        common_mistakes: f.common_mistakes,
+        is_bookmarked: record.bookmarkedFieldIds.includes(f.id),
+      }));
+      await supabase.from('saved_explanations').upsert(rows, {
+        onConflict: 'document_id,user_id,field_id',
+      });
+    }
+
+    if (record.checklist.length > 0) {
+      const chkRows = record.checklist.map((c: ChecklistDocumentItem) => ({
+        document_id: record.id,
+        user_id: user.id,
+        item_id: c.id,
+        item_name: c.name,
+        requirement_type: c.requirement_type,
+        reason_from_form: c.reason_from_form,
+        status: c.status,
+      }));
+      await supabase.from('document_checklists').upsert(chkRows, {
+        onConflict: 'document_id,user_id,item_id',
+      });
+    }
+  } catch {
+    // Gracefully skip remote sync if schema.sql has not been applied yet
   }
 }
 
@@ -251,17 +255,21 @@ export async function saveUserPreferencesToSupabase(prefs: {
   store_documents_consent: boolean;
 }): Promise<void> {
   if (!supabase) return;
-  const user = await getCurrentUser();
-  if (!user) return;
-  await supabase.from('user_preferences').upsert({
-    user_id: user.id,
-    ...prefs,
-    updated_at: new Date().toISOString(),
-  });
-  await supabase
-    .from('profiles')
-    .update({ preferred_language: prefs.preferred_language, updated_at: new Date().toISOString() })
-    .eq('id', user.id);
+  try {
+    const user = await getCurrentUser();
+    if (!user) return;
+    await supabase.from('user_preferences').upsert({
+      user_id: user.id,
+      ...prefs,
+      updated_at: new Date().toISOString(),
+    });
+    await supabase
+      .from('profiles')
+      .update({ preferred_language: prefs.preferred_language, updated_at: new Date().toISOString() })
+      .eq('id', user.id);
+  } catch {
+    // Gracefully skip if schema.sql has not been applied yet
+  }
 }
 
 export async function fetchUserHistoryFromSupabase(): Promise<DocumentSessionRecord[]> {
