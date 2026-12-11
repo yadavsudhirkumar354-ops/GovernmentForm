@@ -4,16 +4,13 @@ import {
   ArrowRight,
   CheckCircle2,
   Download,
-  Eye,
   FileImage,
-  FileWarning,
-  Loader2,
-  ScanText,
-  Sparkles,
+  RefreshCw,
   UploadCloud,
 } from 'lucide-react';
 import { getDemoSampleImageUrl, uploadWithProgress } from '../lib/api';
 import type { OcrExtractionResponse } from '../types/formsense';
+import { Badge, Button, Card, ProgressBar } from './ui';
 
 interface UploadOcrViewProps {
   currentOcr: OcrExtractionResponse | null;
@@ -52,13 +49,13 @@ export const UploadOcrView: React.FC<UploadOcrViewProps> = ({
   const validateClientFile = (file: File): string | null => {
     const ext = file.name.split('.').pop()?.toLowerCase() || '';
     if (!['pdf', 'jpg', 'jpeg', 'png'].includes(ext) && !ALLOWED_MIME_OR_EXT.includes(file.type)) {
-      return 'Unsupported file type. Please upload a PDF, JPG, JPEG, or PNG file.';
+      return 'Unsupported file type. Upload a PDF, JPG, JPEG, or PNG document.';
     }
     if (file.size === 0) {
       return 'The selected file is empty.';
     }
     if (file.size > MAX_MB * 1024 * 1024) {
-      return `File exceeds the ${MAX_MB} MB limit. Please upload a smaller scan or compressed PDF.`;
+      return `File exceeds the ${MAX_MB} MB limit. Please upload a smaller scan or PDF.`;
     }
     return null;
   };
@@ -86,35 +83,71 @@ export const UploadOcrView: React.FC<UploadOcrViewProps> = ({
     }
   };
 
+  // Clear stage indicator: Uploading -> OCR extraction -> Analysis -> Done
+  const activeStage = uploading
+    ? progress < 90
+      ? 0
+      : 1
+    : analyzing
+    ? 2
+    : currentOcr
+    ? 1
+    : -1;
+
+  const stages = ['Uploading', 'OCR extraction', 'Analysis', 'Done'];
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-extrabold">AI Document Upload &amp; OCR Verification</h1>
-          <p className="text-sm text-[var(--fs-text-muted)]">
-            Upload a PDF, JPG, PNG, or scanned form. Real PyMuPDF + EasyOCR extraction runs on the FastAPI backend.
+          <h1 className="text-[24px] font-semibold tracking-tight text-[var(--fs-text)]">
+            Upload Documents
+          </h1>
+          <p className="mt-0.5 text-[14px] text-[var(--fs-text-muted)]">
+            Upload a PDF, JPG, or PNG form to extract text and review fields before analysis.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <a
             href={getDemoSampleImageUrl()}
             download="Sample_Scholarship_Form.png"
-            className="inline-flex items-center gap-1.5 rounded-xl fs-card px-3.5 py-2 text-xs font-bold hover:border-blue-400 transition"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--fs-border-strong)] bg-[var(--fs-surface)] px-3 text-[13px] font-medium text-[var(--fs-text)] hover:bg-[var(--fs-surface-subtle)] fs-transition"
           >
-            <Download className="h-3.5 w-3.5 text-blue-600" />
-            Download Sample PNG (Test Real OCR)
+            <Download className="h-3.5 w-3.5 text-[var(--fs-text-muted)]" strokeWidth={1.5} />
+            Sample PNG
           </a>
-          <button
-            onClick={onLoadDemo}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-purple-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-purple-700 transition cursor-pointer"
-          >
-            <Sparkles className="h-3.5 w-3.5" />
-            Load Demo Mode
-          </button>
+          <Button variant="secondary" size="sm" onClick={() => void onLoadDemo()}>
+            Try sample application
+          </Button>
         </div>
       </div>
 
-      {/* Drag & Drop Dropzone */}
+      {/* Stage Indicator */}
+      <Card padding="sm">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {stages.map((label, idx) => {
+            const done = activeStage > idx;
+            const current = activeStage === idx;
+            return (
+              <div
+                key={label}
+                className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-[12px] font-medium ${
+                  current
+                    ? 'border-[var(--fs-primary)] bg-[var(--fs-primary-tint)] text-[var(--fs-primary-tint-text)]'
+                    : done
+                    ? 'border-[var(--fs-success-border)] bg-[var(--fs-success-bg)] text-[var(--fs-success-text)]'
+                    : 'border-[var(--fs-border)] bg-[var(--fs-surface-subtle)] text-[var(--fs-text-muted)]'
+                }`}
+              >
+                <span className="tabular-nums font-semibold">{idx + 1}.</span>
+                <span>{label}</span>
+              </div>
+            );
+          })}
+        </div>
+      </Card>
+
+      {/* Drag & Drop Zone */}
       <div
         onDragOver={(e) => {
           e.preventDefault();
@@ -127,11 +160,10 @@ export const UploadOcrView: React.FC<UploadOcrViewProps> = ({
           const f = e.dataTransfer.files?.[0];
           if (f) void handleFile(f);
         }}
-        onClick={() => !uploading && inputRef.current?.click()}
-        className={`rounded-3xl border-2 border-dashed p-8 text-center transition cursor-pointer ${
+        className={`rounded-xl border-2 border-dashed p-8 text-center fs-transition ${
           dragging
-            ? 'border-blue-600 bg-blue-50/80 dark:bg-blue-950/30'
-            : 'border-indigo-300/70 fs-glass hover:border-blue-500'
+            ? 'border-[var(--fs-primary)] bg-[var(--fs-primary-tint)]'
+            : 'border-[var(--fs-border-strong)] bg-[var(--fs-surface)]'
         }`}
       >
         <input
@@ -145,118 +177,124 @@ export const UploadOcrView: React.FC<UploadOcrViewProps> = ({
             e.target.value = '';
           }}
         />
-        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-600 to-purple-600 text-white shadow-lg">
-          {uploading ? <Loader2 className="h-7 w-7 animate-spin" /> : <UploadCloud className="h-7 w-7" />}
+        <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-lg border border-[var(--fs-border)] bg-[var(--fs-surface-subtle)] text-[var(--fs-text-muted)]">
+          <UploadCloud className="h-5 w-5" strokeWidth={1.5} />
         </div>
-        <h2 className="mt-4 text-lg font-extrabold">
-          {uploading ? 'Scanning & Extracting Text with OCR…' : 'Drag & Drop Your Government Form Here'}
+        <h2 className="mt-3 text-[15px] font-semibold text-[var(--fs-text)]">
+          {uploading ? 'Processing document...' : 'Drop a government or scholarship form here'}
         </h2>
-        <p className="mt-1 text-xs sm:text-sm text-[var(--fs-text-muted)]">
-          Supports PDF, JPG, JPEG, and PNG up to {MAX_MB} MB. Processed transiently without model training.
+        <p className="mt-1 text-[13px] text-[var(--fs-text-muted)]">
+          Accepts PDF, JPG, JPEG, and PNG up to {MAX_MB} MB.
         </p>
 
-        {uploading && (
-          <div className="mx-auto mt-5 max-w-md space-y-1.5">
-            <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
-              <div
-                className="h-full rounded-full bg-gradient-to-r from-blue-600 to-purple-600 transition-all duration-300"
-                style={{ width: `${progress}%` }}
-              />
-            </div>
-            <p className="text-xs font-bold text-blue-600">
-              {progress < 90 ? `Uploading (${progress}%)…` : 'Running PyMuPDF / EasyOCR engine…'}
-            </p>
+        {!uploading ? (
+          <div className="mt-4">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => inputRef.current?.click()}
+            >
+              Browse files
+            </Button>
+          </div>
+        ) : (
+          <div className="mx-auto mt-5 max-w-sm">
+            <ProgressBar
+              value={progress}
+              label={progress < 90 ? 'Uploading file' : 'Running OCR extraction'}
+              showPercent
+            />
           </div>
         )}
       </div>
 
+      {/* Inline Error Message with Retry */}
       {error && (
-        <div className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-rose-300 bg-rose-50 dark:bg-rose-950/40 p-4 text-sm text-rose-800 dark:text-rose-200">
-          <div className="flex items-start gap-3">
-            <FileWarning className="h-5 w-5 shrink-0 mt-0.5" />
+        <div
+          role="alert"
+          className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-[var(--fs-danger-border)] bg-[var(--fs-danger-bg)] p-4 text-[var(--fs-danger-text)]"
+        >
+          <div className="flex items-start gap-2.5 text-[13px]">
+            <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" strokeWidth={1.5} />
             <div>
-              <p className="font-bold">Upload / OCR Error</p>
-              <p className="text-xs mt-0.5">{error}</p>
+              <p className="font-semibold">Document upload failed</p>
+              <p className="mt-0.5">{error}</p>
             </div>
           </div>
           {lastFile && (
-            <button
+            <Button
+              variant="danger"
+              size="sm"
+              icon={<RefreshCw className="h-3.5 w-3.5" strokeWidth={1.5} />}
               onClick={() => void handleFile(lastFile)}
-              className="rounded-xl bg-rose-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-rose-700 cursor-pointer"
             >
-              Retry Upload
-            </button>
+              Retry
+            </Button>
           )}
         </div>
       )}
 
+      {/* Extraction Verification & Preview */}
       {currentOcr && (
-        <div className="space-y-5">
-          {/* Clarity Warning if Unreadable */}
+        <div className="space-y-4">
           {currentOcr.unreadable_or_unclear && (
-            <div className="flex items-start gap-3 rounded-2xl border border-amber-300 bg-amber-50 dark:bg-amber-950/40 p-4 text-amber-900 dark:text-amber-200">
-              <AlertTriangle className="h-5 w-5 shrink-0 mt-0.5 text-amber-600" />
-              <div className="text-sm">
-                <p className="font-extrabold">Unclear or Low-Contrast Document Detected</p>
-                <p className="mt-1 text-xs leading-relaxed">{currentOcr.clarity_warning}</p>
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 rounded-xl border border-[var(--fs-warn-border)] bg-[var(--fs-warn-bg)] p-4 text-[13px] text-[var(--fs-warn-text)]"
+            >
+              <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" strokeWidth={1.5} />
+              <div>
+                <p className="font-semibold">Unclear or low-contrast scan detected</p>
+                <p className="mt-0.5 leading-relaxed">{currentOcr.clarity_warning}</p>
               </div>
             </div>
           )}
 
-          {/* Metadata Strip */}
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="fs-card rounded-2xl p-4">
-              <p className="text-[11px] font-bold uppercase text-[var(--fs-text-muted)]">OCR Engine</p>
-              <p className="mt-1 text-sm font-extrabold">{currentOcr.ocr_engine_used}</p>
-            </div>
-            <div className="fs-card rounded-2xl p-4">
-              <p className="text-[11px] font-bold uppercase text-[var(--fs-text-muted)]">Detected Language</p>
-              <p className="mt-1 text-sm font-extrabold">{currentOcr.detected_language_name}</p>
-            </div>
-            <div className="fs-card rounded-2xl p-4">
-              <p className="text-[11px] font-bold uppercase text-[var(--fs-text-muted)]">OCR Confidence</p>
-              <p className="mt-1 text-sm font-extrabold">
-                {Math.round(currentOcr.average_confidence * 100)}% ({currentOcr.page_count} page
-                {currentOcr.page_count === 1 ? '' : 's'})
-              </p>
-            </div>
-            <div className="fs-card rounded-2xl p-4">
-              <p className="text-[11px] font-bold uppercase text-[var(--fs-text-muted)]">Extracted Items</p>
-              <p className="mt-1 text-sm font-extrabold">
-                {currentOcr.structure.fields.length} fields • {currentOcr.structure.headings.length} headings
-              </p>
-            </div>
-          </div>
-
-          {/* Side-by-Side Preview & Extracted Text Verification */}
-          <div className="grid gap-6 lg:grid-cols-12">
-            {/* Document / PDF Preview */}
-            <div className="lg:col-span-5 fs-card rounded-2xl p-4 flex flex-col">
-              <div className="flex items-center justify-between mb-3">
-                <span className="inline-flex items-center gap-1.5 text-sm font-extrabold">
-                  <Eye className="h-4 w-4 text-blue-600" />
-                  Document Preview
+          {/* Extraction Metadata Row */}
+          <Card padding="sm">
+            <div className="flex flex-wrap items-center justify-between gap-3 text-[13px]">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-semibold text-[var(--fs-text)]">{currentOcr.filename}</span>
+                <Badge variant="neutral">{currentOcr.file_type}</Badge>
+                <Badge variant="info">{currentOcr.detected_language_name}</Badge>
+              </div>
+              <div className="flex flex-wrap items-center gap-4 text-[12px] text-[var(--fs-text-muted)] tabular-nums">
+                <span>
+                  Confidence: <strong className="text-[var(--fs-text)]">{Math.round(currentOcr.average_confidence * 100)}%</strong>
                 </span>
+                <span>
+                  Pages: <strong className="text-[var(--fs-text)]">{currentOcr.page_count}</strong>
+                </span>
+                <span>
+                  Detected fields: <strong className="text-[var(--fs-text)]">{currentOcr.structure.fields.length}</strong>
+                </span>
+              </div>
+            </div>
+          </Card>
+
+          <div className="grid gap-6 lg:grid-cols-12">
+            {/* Document Preview Panel */}
+            <Card padding="sm" className="lg:col-span-5 flex flex-col gap-3">
+              <div className="flex items-center justify-between">
+                <h2 className="text-[14px] font-semibold text-[var(--fs-text)]">Document preview</h2>
                 {currentOcr.preview_images.length > 1 && (
-                  <div className="flex items-center gap-1.5 text-xs">
+                  <div className="flex items-center gap-1">
                     {currentOcr.preview_images.map((_, idx) => (
-                      <button
+                      <Button
                         key={idx}
+                        size="sm"
+                        variant={activePageIdx === idx ? 'primary' : 'secondary'}
                         onClick={() => setActivePageIdx(idx)}
-                        className={`rounded-lg px-2.5 py-1 font-bold cursor-pointer ${
-                          activePageIdx === idx
-                            ? 'bg-blue-600 text-white'
-                            : 'border border-[var(--fs-border)]'
-                        }`}
                       >
                         P{idx + 1}
-                      </button>
+                      </Button>
                     ))}
                   </div>
                 )}
               </div>
+
               {currentOcr.preview_images[activePageIdx] ? (
-                <div className="overflow-auto rounded-xl border border-[var(--fs-border)] bg-slate-100 dark:bg-slate-900 max-h-[520px]">
+                <div className="overflow-auto rounded-lg border border-[var(--fs-border)] bg-[var(--fs-surface-subtle)] max-h-[520px]">
                   <img
                     src={currentOcr.preview_images[activePageIdx]}
                     alt={`Preview of ${currentOcr.filename} page ${activePageIdx + 1}`}
@@ -264,78 +302,70 @@ export const UploadOcrView: React.FC<UploadOcrViewProps> = ({
                   />
                 </div>
               ) : (
-                <div className="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-[var(--fs-border)] p-8 text-center">
-                  <FileImage className="h-10 w-10 text-[var(--fs-text-muted)]" />
-                  <p className="mt-2 text-xs text-[var(--fs-text-muted)]">Preview unavailable for this page.</p>
+                <div className="flex flex-1 flex-col items-center justify-center rounded-lg border border-dashed border-[var(--fs-border)] p-8 text-center">
+                  <FileImage className="h-8 w-8 text-[var(--fs-text-muted)]" strokeWidth={1.5} />
+                  <p className="mt-2 text-[12px] text-[var(--fs-text-muted)]">
+                    No page preview available.
+                  </p>
                 </div>
               )}
-            </div>
+            </Card>
 
-            {/* Extracted Text Verification + Detected Structure */}
-            <div className="lg:col-span-7 fs-card rounded-2xl p-4 sm:p-5 flex flex-col justify-between space-y-4">
-              <div>
-                <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                  <span className="inline-flex items-center gap-1.5 text-sm font-extrabold">
-                    <ScanText className="h-4 w-4 text-purple-600" />
-                    Verify Extracted OCR Text
-                  </span>
-                  <span className="text-[11px] text-[var(--fs-text-muted)]">
-                    Edit any OCR typo below before generating explanations
+            {/* Extracted Text Verification */}
+            <Card padding="sm" className="lg:col-span-7 flex flex-col justify-between gap-4">
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-[14px] font-semibold text-[var(--fs-text)]">
+                    Extracted text verification
+                  </h2>
+                  <span className="text-[12px] text-[var(--fs-text-muted)]">
+                    Review or fix OCR text before running field analysis
                   </span>
                 </div>
                 <textarea
                   value={verifiedText}
                   onChange={(e) => setVerifiedText(e.target.value)}
-                  rows={12}
+                  rows={14}
                   aria-label="Extracted OCR text for verification"
-                  className="w-full rounded-xl border border-[var(--fs-border)] bg-slate-50/70 dark:bg-slate-900/70 p-3 font-mono text-xs leading-relaxed focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full rounded-lg border border-[var(--fs-border-strong)] bg-[var(--fs-surface-subtle)] p-3 font-mono text-[12px] leading-relaxed text-[var(--fs-text)]"
                 />
 
-                {/* Extracted Structure Summary */}
-                <div className="mt-3 grid gap-2 sm:grid-cols-2 text-xs">
-                  <div className="rounded-xl bg-blue-50/70 dark:bg-blue-950/30 p-3">
-                    <p className="font-bold text-blue-700 dark:text-blue-300">
-                      Detected Headings ({currentOcr.structure.headings.length})
+                <div className="grid gap-3 sm:grid-cols-2 text-[12px]">
+                  <div className="rounded-lg border border-[var(--fs-border)] bg-[var(--fs-surface-subtle)] p-3">
+                    <p className="font-medium text-[var(--fs-text)]">
+                      Headings ({currentOcr.structure.headings.length})
                     </p>
                     <p className="mt-1 text-[var(--fs-text-muted)] line-clamp-2">
-                      {currentOcr.structure.headings.join(' • ') || 'None detected'}
+                      {currentOcr.structure.headings.join(' · ') || 'None detected'}
                     </p>
                   </div>
-                  <div className="rounded-xl bg-purple-50/70 dark:bg-purple-950/30 p-3">
-                    <p className="font-bold text-purple-700 dark:text-purple-300">
-                      Checkboxes &amp; Options ({currentOcr.structure.checkboxes.length})
+                  <div className="rounded-lg border border-[var(--fs-border)] bg-[var(--fs-surface-subtle)] p-3">
+                    <p className="font-medium text-[var(--fs-text)]">
+                      Checkboxes ({currentOcr.structure.checkboxes.length})
                     </p>
                     <p className="mt-1 text-[var(--fs-text-muted)] line-clamp-2">
-                      {currentOcr.structure.checkboxes.join(' • ') || 'None detected'}
+                      {currentOcr.structure.checkboxes.join(' · ') || 'None detected'}
                     </p>
                   </div>
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--fs-border)] pt-4">
-                <span className="flex items-center gap-1.5 text-xs font-semibold text-emerald-600">
-                  <CheckCircle2 className="h-4 w-4" />
-                  Step 2 ready: verify text &amp; explain fields
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--fs-border)] pt-3">
+                <span className="inline-flex items-center gap-1.5 text-[12px] text-[var(--fs-success-text)]">
+                  <CheckCircle2 className="h-4 w-4" strokeWidth={1.5} />
+                  Ready for field analysis
                 </span>
-                <button
+                <Button
+                  variant="primary"
+                  loading={analyzing}
+                  disabled={!verifiedText.trim()}
+                  icon={!analyzing ? <ArrowRight className="h-4 w-4" strokeWidth={1.5} /> : undefined}
                   onClick={() => void onRunAnalysis(currentOcr, verifiedText)}
-                  disabled={analyzing || !verifiedText.trim()}
-                  className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-purple-600 px-5 py-2.5 text-sm font-bold text-white shadow-md hover:opacity-95 transition cursor-pointer disabled:opacity-60"
                 >
-                  {analyzing ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      Analyzing Form Fields…
-                    </>
-                  ) : (
-                    <>
-                      Explain Every Field &amp; Check Docs
-                      <ArrowRight className="h-4 w-4" />
-                    </>
-                  )}
-                </button>
+                  {analyzing ? 'Analyzing document...' : 'Analyze form fields'}
+                </Button>
               </div>
-            </div>
+            </Card>
           </div>
         </div>
       )}

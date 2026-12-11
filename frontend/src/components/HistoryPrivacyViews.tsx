@@ -2,16 +2,25 @@ import React, { useState } from 'react';
 import {
   CheckCircle2,
   Database,
-  Eye,
-  FileText,
-  HelpCircle,
+  History,
   Lock,
   Search,
   ShieldCheck,
   Trash2,
 } from 'lucide-react';
+import type { HealthResponse } from '../lib/api';
 import { isSupabaseConfigured } from '../lib/supabase';
 import type { DocumentSessionRecord } from '../types/formsense';
+import type { ThemePreference } from './Sidebar';
+import {
+  Badge,
+  Button,
+  Card,
+  ConfirmDialog,
+  DataTable,
+  EmptyState,
+  type DataTableColumn,
+} from './ui';
 
 interface HistoryViewProps {
   history: DocumentSessionRecord[];
@@ -25,6 +34,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   onDeleteSession,
 }) => {
   const [query, setQuery] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState<DocumentSessionRecord | null>(null);
 
   const filtered = history.filter((item) => {
     if (!query.trim()) return true;
@@ -36,75 +46,139 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
     );
   });
 
+  const columns: DataTableColumn<DocumentSessionRecord>[] = [
+    {
+      key: 'title',
+      header: 'Form title',
+      render: (doc) => (
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <span className="truncate font-medium text-[var(--fs-text)]">
+              {doc.analysis.form_title}
+            </span>
+            {doc.ocr.is_demo && <Badge variant="info">Sample</Badge>}
+          </div>
+          <p className="truncate text-[12px] text-[var(--fs-text-muted)]">{doc.ocr.filename}</p>
+        </div>
+      ),
+    },
+    {
+      key: 'fields',
+      header: 'Fields',
+      render: (doc) => (
+        <span className="tabular-nums text-[var(--fs-text-muted)]">
+          {doc.analysis.fields.length}
+        </span>
+      ),
+    },
+    {
+      key: 'created',
+      header: 'Date',
+      render: (doc) => (
+        <span className="tabular-nums text-[var(--fs-text-muted)]">
+          {new Date(doc.createdAt).toLocaleDateString()}
+        </span>
+      ),
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      render: (doc) =>
+        doc.status === 'completed' ? (
+          <Badge variant="success">Completed</Badge>
+        ) : (
+          <Badge variant="warning">Pending review</Badge>
+        ),
+    },
+    {
+      key: 'actions',
+      header: 'Action',
+      align: 'right',
+      render: (doc) => (
+        <div
+          className="inline-flex items-center justify-end gap-1.5"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <Button variant="secondary" size="sm" onClick={() => onSelectSession(doc.id)}>
+            Open
+          </Button>
+          <Button
+            variant="danger"
+            size="sm"
+            icon={<Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />}
+            onClick={() => setDeleteTarget(doc)}
+          >
+            Delete
+          </Button>
+        </div>
+      ),
+    },
+  ];
+
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-extrabold">Document History &amp; Search</h1>
-        <p className="text-sm text-[var(--fs-text-muted)]">
-          Reopen previous uploads, search extracted text, or permanently delete stored sessions.
+        <h1 className="text-[24px] font-semibold tracking-tight text-[var(--fs-text)]">
+          Document History
+        </h1>
+        <p className="mt-0.5 text-[14px] text-[var(--fs-text-muted)]">
+          Search previous uploads, reopen saved sessions, or permanently remove documents.
         </p>
       </div>
 
       <div className="relative max-w-md">
-        <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[var(--fs-text-muted)]" />
+        <Search
+          className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[var(--fs-text-muted)]"
+          strokeWidth={1.5}
+        />
         <input
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search previous uploads by title, filename, or field text..."
-          className="w-full rounded-xl fs-card pl-10 pr-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+          placeholder="Search by title, filename, or field text..."
+          aria-label="Search document history"
+          className="h-9 w-full rounded-lg border border-[var(--fs-border-strong)] bg-[var(--fs-surface)] pl-9 pr-3 text-[13px] text-[var(--fs-text)] placeholder:text-[var(--fs-text-muted)]"
         />
       </div>
 
-      {filtered.length === 0 ? (
-        <div className="fs-card rounded-2xl p-8 text-center text-sm text-[var(--fs-text-muted)]">
-          No matching document sessions found.
-        </div>
-      ) : (
-        <div className="space-y-3">
-          {filtered.map((doc) => (
-            <div
-              key={doc.id}
-              className="fs-card rounded-2xl p-4 flex flex-wrap items-center justify-between gap-4"
-            >
-              <div className="flex items-center gap-3 min-w-[220px]">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600">
-                  <FileText className="h-5 w-5" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <p className="text-sm font-extrabold">{doc.analysis.form_title}</p>
-                    {doc.ocr.is_demo && (
-                      <span className="rounded bg-purple-100 px-1.5 py-0.5 text-[10px] font-bold text-purple-700">
-                        DEMO
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-xs text-[var(--fs-text-muted)]">
-                    {doc.ocr.filename} • {doc.analysis.fields.length} fields •{' '}
-                    {new Date(doc.createdAt).toLocaleString()}
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => onSelectSession(doc.id)}
-                  className="rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-bold text-white cursor-pointer"
-                >
-                  Open Session
-                </button>
-                <button
-                  onClick={() => onDeleteSession(doc.id)}
-                  className="inline-flex items-center gap-1 rounded-xl border border-rose-300 px-3 py-2 text-xs font-bold text-rose-600 hover:bg-rose-50 cursor-pointer"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  Delete
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+      <Card padding="md">
+        <DataTable
+          columns={columns}
+          rows={filtered}
+          rowKey={(d) => d.id}
+          onRowClick={(d) => onSelectSession(d.id)}
+          emptyState={
+            <EmptyState
+              icon={<History className="h-5 w-5" strokeWidth={1.5} />}
+              title="No matching documents"
+              description={
+                query.trim()
+                  ? 'Try a different keyword or clear your search query.'
+                  : 'Uploaded forms and demo sessions will appear here.'
+              }
+            />
+          }
+        />
+      </Card>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Delete document"
+        description={
+          deleteTarget
+            ? `Permanently delete "${deleteTarget.ocr.filename}" from your workspace${
+                deleteTarget.storagePath ? ' and private storage' : ''
+              }?`
+            : ''
+        }
+        confirmLabel="Delete"
+        danger
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => {
+          if (deleteTarget) onDeleteSession(deleteTarget.id);
+          setDeleteTarget(null);
+        }}
+      />
     </div>
   );
 };
@@ -114,11 +188,12 @@ interface PrivacyAccessibilityViewProps {
   onChangeFontScale: (s: 'normal' | 'large' | 'xl') => void;
   highContrast: boolean;
   onToggleHighContrast: () => void;
-  darkMode: boolean;
-  onToggleDark: () => void;
+  themePreference: ThemePreference;
+  onChangeTheme: (mode: ThemePreference) => void;
   supabaseConsent: boolean;
   onToggleSupabaseConsent: () => void;
   onWipeAllData: () => void;
+  health: HealthResponse | null;
 }
 
 export const PrivacyAccessibilityView: React.FC<PrivacyAccessibilityViewProps> = ({
@@ -126,174 +201,196 @@ export const PrivacyAccessibilityView: React.FC<PrivacyAccessibilityViewProps> =
   onChangeFontScale,
   highContrast,
   onToggleHighContrast,
-  darkMode,
-  onToggleDark,
+  themePreference,
+  onChangeTheme,
   supabaseConsent,
   onToggleSupabaseConsent,
   onWipeAllData,
+  health,
 }) => {
-  const [wiped, setWiped] = useState(false);
+  const [confirmWipe, setConfirmWipe] = useState(false);
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-extrabold">Privacy, Accessibility &amp; Support</h1>
-        <p className="text-sm text-[var(--fs-text-muted)]">
-          Manage readable font sizes, high-contrast mode, data consent, and document deletion controls.
+        <h1 className="text-[24px] font-semibold tracking-tight text-[var(--fs-text)]">
+          Privacy &amp; Accessibility
+        </h1>
+        <p className="mt-0.5 text-[14px] text-[var(--fs-text-muted)]">
+          Configure readability settings, document storage consent, data deletion, and system status.
         </p>
       </div>
 
-      {/* Accessibility Controls */}
-      <div className="fs-card rounded-2xl p-6 space-y-4">
-        <div className="flex items-center gap-2">
-          <Eye className="h-5 w-5 text-blue-600" />
-          <h2 className="text-base font-extrabold">Accessibility &amp; Display Settings</h2>
-        </div>
+      {/* Accessibility Settings */}
+      <Card padding="md" className="space-y-4">
+        <h2 className="text-[16px] font-semibold text-[var(--fs-text)]">
+          Accessibility &amp; display
+        </h2>
 
-        <div className="grid gap-4 sm:grid-cols-3">
-          <div>
-            <p className="text-xs font-bold mb-2">Font Sizing</p>
-            <div className="flex gap-1.5">
+        <div className="grid gap-5 sm:grid-cols-3">
+          <div className="space-y-2">
+            <p className="text-[13px] font-medium text-[var(--fs-text)]">Text size</p>
+            <div className="flex flex-wrap gap-1.5">
               {(
                 [
                   { id: 'normal', label: 'Normal' },
                   { id: 'large', label: 'Large' },
-                  { id: 'xl', label: 'Extra Large' },
+                  { id: 'xl', label: 'Extra large' },
                 ] as const
               ).map((opt) => (
-                <button
+                <Button
                   key={opt.id}
+                  size="sm"
+                  variant={fontScale === opt.id ? 'primary' : 'secondary'}
                   onClick={() => onChangeFontScale(opt.id)}
-                  className={`rounded-xl px-3 py-2 text-xs font-bold border cursor-pointer ${
-                    fontScale === opt.id
-                      ? 'bg-blue-600 text-white border-transparent'
-                      : 'border-[var(--fs-border)]'
-                  }`}
                 >
                   {opt.label}
-                </button>
+                </Button>
               ))}
             </div>
           </div>
 
-          <div>
-            <p className="text-xs font-bold mb-2">High-Contrast Mode</p>
-            <button
+          <div className="space-y-2">
+            <p className="text-[13px] font-medium text-[var(--fs-text)]">Contrast</p>
+            <Button
+              size="sm"
+              variant={highContrast ? 'primary' : 'secondary'}
               onClick={onToggleHighContrast}
-              className={`rounded-xl px-4 py-2 text-xs font-bold border cursor-pointer ${
-                highContrast
-                  ? 'bg-purple-600 text-white border-transparent'
-                  : 'border-[var(--fs-border)]'
-              }`}
             >
-              {highContrast ? 'High Contrast: ON' : 'High Contrast: OFF'}
-            </button>
+              {highContrast ? 'High contrast: On' : 'High contrast: Off'}
+            </Button>
           </div>
 
-          <div>
-            <p className="text-xs font-bold mb-2">Color Theme</p>
-            <button
-              onClick={onToggleDark}
-              className="rounded-xl px-4 py-2 text-xs font-bold border border-[var(--fs-border)] cursor-pointer"
-            >
-              Current: {darkMode ? 'Dark Mode' : 'Light Mode'} (Switch)
-            </button>
+          <div className="space-y-2">
+            <p className="text-[13px] font-medium text-[var(--fs-text)]">Color theme</p>
+            <div className="flex flex-wrap gap-1.5">
+              {(['light', 'dark', 'system'] as const).map((mode) => (
+                <Button
+                  key={mode}
+                  size="sm"
+                  variant={themePreference === mode ? 'primary' : 'secondary'}
+                  onClick={() => onChangeTheme(mode)}
+                >
+                  {mode[0].toUpperCase() + mode.slice(1)}
+                </Button>
+              ))}
+            </div>
           </div>
         </div>
-      </div>
+      </Card>
 
-      {/* Security & Privacy */}
-      <div className="fs-card rounded-2xl p-6 space-y-4">
+      {/* Security & Privacy Controls */}
+      <Card padding="md" className="space-y-4">
         <div className="flex items-center gap-2">
-          <ShieldCheck className="h-5 w-5 text-emerald-600" />
-          <h2 className="text-base font-extrabold">How FormSense Protects Your Documents</h2>
+          <ShieldCheck className="h-4 w-4 text-[var(--fs-text-muted)]" strokeWidth={1.5} />
+          <h2 className="text-[16px] font-semibold text-[var(--fs-text)]">
+            Privacy &amp; data protection
+          </h2>
         </div>
 
-        <ul className="grid gap-2.5 sm:grid-cols-2 text-xs text-[var(--fs-text-muted)]">
+        <ul className="grid gap-2.5 sm:grid-cols-2 text-[13px] text-[var(--fs-text-muted)]">
           <li className="flex items-start gap-2">
-            <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-            Strict file validation (PDF/JPG/PNG magic bytes &amp; 15 MB limit).
+            <CheckCircle2 className="h-4 w-4 text-[var(--fs-success-text)] shrink-0 mt-0.5" strokeWidth={1.5} />
+            <span>Magic-byte and file-size validation (15 MB limit) on PDF, JPG, and PNG uploads.</span>
           </li>
           <li className="flex items-start gap-2">
-            <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-            Transient in-memory OCR processing; raw document content is never logged.
+            <CheckCircle2 className="h-4 w-4 text-[var(--fs-success-text)] shrink-0 mt-0.5" strokeWidth={1.5} />
+            <span>Transient in-memory OCR processing; raw document text is never logged.</span>
           </li>
           <li className="flex items-start gap-2">
-            <Lock className="h-4 w-4 text-blue-500 shrink-0 mt-0.5" />
-            API keys remain strictly in backend environment variables, never in browser code.
+            <Lock className="h-4 w-4 text-[var(--fs-text-muted)] shrink-0 mt-0.5" strokeWidth={1.5} />
+            <span>API keys stay strictly server-side and are never exposed in frontend code.</span>
           </li>
           <li className="flex items-start gap-2">
-            <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-            Uploaded forms are never used for AI model training.
+            <CheckCircle2 className="h-4 w-4 text-[var(--fs-success-text)] shrink-0 mt-0.5" strokeWidth={1.5} />
+            <span>Uploaded forms are never used for AI model training.</span>
           </li>
         </ul>
 
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[var(--fs-border)] p-4">
-          <div className="flex items-start gap-3">
-            <Database className="h-5 w-5 text-purple-600 shrink-0 mt-0.5" />
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-[var(--fs-border)] bg-[var(--fs-surface-subtle)] p-3.5">
+          <div className="flex items-start gap-2.5">
+            <Database className="h-4 w-4 text-[var(--fs-text-muted)] shrink-0 mt-0.5" strokeWidth={1.5} />
             <div>
-              <p className="text-xs font-extrabold">
-                Optional Cloud History Sync (Supabase: {isSupabaseConfigured ? 'Configured' : 'Not Configured'})
+              <p className="text-[13px] font-medium text-[var(--fs-text)]">
+                Cloud history &amp; private storage sync
               </p>
-              <p className="text-[11px] text-[var(--fs-text-muted)]">
-                Only syncs session metadata if you sign in and explicitly grant consent.
+              <p className="text-[12px] text-[var(--fs-text-muted)]">
+                {isSupabaseConfigured
+                  ? 'Syncs only when signed in and storage consent is granted.'
+                  : 'Supabase cloud credentials are not configured; running locally.'}
               </p>
             </div>
           </div>
-          <button
+          <Button
+            size="sm"
+            variant={supabaseConsent ? 'primary' : 'secondary'}
             onClick={onToggleSupabaseConsent}
-            className={`rounded-xl px-3.5 py-2 text-xs font-bold cursor-pointer ${
-              supabaseConsent ? 'bg-emerald-600 text-white' : 'border border-[var(--fs-border)]'
-            }`}
           >
-            {supabaseConsent ? 'Consent Granted' : 'Local-Only (Recommended)'}
-          </button>
+            {supabaseConsent ? 'Consent granted' : 'Local-only'}
+          </Button>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50/70 dark:bg-rose-950/30 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--fs-danger-border)] bg-[var(--fs-danger-bg)] p-3.5">
           <div>
-            <p className="text-xs font-extrabold text-rose-800 dark:text-rose-200">
-              Clear All Local Document History &amp; Activity
+            <p className="text-[13px] font-semibold text-[var(--fs-danger-text)]">
+              Delete all local document history
             </p>
-            <p className="text-[11px] text-rose-700/80 dark:text-rose-300/80">
-              Permanently deletes all saved OCR extractions, checklists, and history from this browser.
+            <p className="text-[12px] text-[var(--fs-danger-text)]">
+              Clears all saved OCR extractions, field notes, and activity stored in this browser.
             </p>
           </div>
-          <button
-            onClick={() => {
-              onWipeAllData();
-              setWiped(true);
-              setTimeout(() => setWiped(false), 2500);
-            }}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white hover:bg-rose-700 cursor-pointer"
+          <Button
+            variant="danger"
+            size="sm"
+            icon={<Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />}
+            onClick={() => setConfirmWipe(true)}
           >
-            <Trash2 className="h-3.5 w-3.5" />
-            {wiped ? 'All Data Cleared!' : 'Delete All Documents'}
-          </button>
+            Delete all documents
+          </Button>
         </div>
-      </div>
+      </Card>
 
-      {/* Help & Support */}
-      <div className="fs-card rounded-2xl p-6 space-y-3">
-        <div className="flex items-center gap-2">
-          <HelpCircle className="h-5 w-5 text-indigo-600" />
-          <h2 className="text-base font-extrabold">Help &amp; Support Guide</h2>
-        </div>
-        <div className="grid gap-3 md:grid-cols-2 text-xs text-[var(--fs-text-muted)]">
-          <div className="rounded-xl border border-[var(--fs-border)] p-3.5">
-            <p className="font-bold text-[var(--fs-text)]">1. Tips for Best OCR Accuracy</p>
-            <p className="mt-1">
-              Scan or photograph forms under bright, even lighting without shadows. Keep pages flat and avoid cropped margins.
+      {/* System Status (moved out of primary header pills) */}
+      <Card padding="md" className="space-y-3">
+        <h2 className="text-[16px] font-semibold text-[var(--fs-text)]">System status</h2>
+        <div className="grid gap-3 sm:grid-cols-3 text-[13px]">
+          <div className="rounded-lg border border-[var(--fs-border)] bg-[var(--fs-surface-subtle)] p-3">
+            <p className="text-[12px] text-[var(--fs-text-muted)]">OCR engine</p>
+            <p className="mt-1 font-medium text-[var(--fs-text)]">
+              {health ? `${health.ocr_engine.toUpperCase()} + PyMuPDF` : 'Connecting...'}
             </p>
           </div>
-          <div className="rounded-xl border border-[var(--fs-border)] p-3.5">
-            <p className="font-bold text-[var(--fs-text)]">2. Live AI vs. Demo / Local Mode</p>
-            <p className="mt-1">
-              Add GEMINI_API_KEY or OPENAI_API_KEY in `.env` for live generative AI explanations and translations. Without a key, FormSense uses transparent local OCR parsing and built-in Demo Mode.
+          <div className="rounded-lg border border-[var(--fs-border)] bg-[var(--fs-surface-subtle)] p-3">
+            <p className="text-[12px] text-[var(--fs-text-muted)]">AI analysis</p>
+            <p className="mt-1 font-medium text-[var(--fs-text)]">
+              {isSupabaseConfigured
+                ? 'Google Gemini (Supabase / Backend)'
+                : health?.llm_provider === 'gemini'
+                ? 'Google Gemini'
+                : 'Local / Demo mode'}
+            </p>
+          </div>
+          <div className="rounded-lg border border-[var(--fs-border)] bg-[var(--fs-surface-subtle)] p-3">
+            <p className="text-[12px] text-[var(--fs-text-muted)]">Database &amp; auth</p>
+            <p className="mt-1 font-medium text-[var(--fs-text)]">
+              {isSupabaseConfigured ? 'Supabase connected' : 'Local browser storage'}
             </p>
           </div>
         </div>
-      </div>
+      </Card>
+
+      <ConfirmDialog
+        open={confirmWipe}
+        title="Delete all local document data?"
+        description="This removes all saved forms, explanations, and recent activity from this browser. This action cannot be undone."
+        confirmLabel="Delete all"
+        danger
+        onCancel={() => setConfirmWipe(false)}
+        onConfirm={() => {
+          onWipeAllData();
+          setConfirmWipe(false);
+        }}
+      />
     </div>
   );
 };

@@ -1,21 +1,19 @@
 import React from 'react';
 import {
-  AlertTriangle,
+  ArrowRight,
   CheckCircle2,
-  Clock,
   FileCheck2,
-  HelpCircle,
-  Info,
   Upload,
 } from 'lucide-react';
-import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts';
-import type { ChecklistDocumentItem } from '../types/formsense';
+import type { AppView, ChecklistDocumentItem } from '../types/formsense';
+import { Badge, Button, Card, EmptyState, ProgressBar, Select, StatCard } from './ui';
 
 interface ChecklistViewProps {
   formTitle?: string;
   checklist: ChecklistDocumentItem[];
   onUpdateStatus: (docId: string, status: ChecklistDocumentItem['status']) => void;
   onGoToUpload: () => void;
+  onNavigate?: (view: AppView) => void;
 }
 
 export const ChecklistView: React.FC<ChecklistViewProps> = ({
@@ -23,184 +21,204 @@ export const ChecklistView: React.FC<ChecklistViewProps> = ({
   checklist,
   onUpdateStatus,
   onGoToUpload,
+  onNavigate,
 }) => {
   if (!formTitle) {
     return (
-      <div className="fs-card rounded-3xl p-10 text-center">
-        <Info className="mx-auto h-10 w-10 text-blue-500" />
-        <h2 className="mt-3 text-lg font-extrabold">No Form Loaded</h2>
-        <p className="mt-1 text-sm text-[var(--fs-text-muted)]">
-          Upload a form or load Demo Mode to extract required &amp; optional documents from its instructions.
-        </p>
-        <button
-          onClick={onGoToUpload}
-          className="mt-4 rounded-xl bg-gradient-to-r from-blue-600 to-purple-600 px-5 py-2.5 text-sm font-bold text-white cursor-pointer"
-        >
-          Go to Upload &amp; OCR
-        </button>
-      </div>
+      <EmptyState
+        icon={<FileCheck2 className="h-5 w-5" strokeWidth={1.5} />}
+        title="No form loaded"
+        description="Upload an application form or load the sample application to extract required and optional documents."
+        action={
+          <Button variant="primary" size="sm" onClick={onGoToUpload}>
+            Go to Upload Documents
+          </Button>
+        }
+      />
     );
   }
 
   const requiredDocs = checklist.filter((d) => d.requirement_type === 'required');
-  const optionalDocs = checklist.filter((d) => d.requirement_type === 'optional');
-  const unclearDocs = checklist.filter((d) => d.requirement_type === 'unclear');
+  const optionalDocs = checklist.filter((d) => d.requirement_type !== 'required');
   const missingDocs = checklist.filter((d) => d.status === 'missing');
-  const readyDocs = checklist.filter((d) => d.status === 'available' || d.status === 'uploaded');
-  const pendingDocs = checklist.filter((d) => d.status === 'pending');
+  const completedDocs = checklist.filter(
+    (d) => d.status === 'available' || d.status === 'uploaded'
+  );
+  const progressPct =
+    checklist.length > 0 ? Math.round((completedDocs.length / checklist.length) * 100) : 0;
 
-  const chartData = [
-    { name: 'Available / Uploaded', value: readyDocs.length, color: '#10b981' },
-    { name: 'Pending', value: pendingDocs.length, color: '#6366f1' },
-    { name: 'Missing', value: missingDocs.length, color: '#f59e0b' },
-  ].filter((d) => d.value > 0);
+  const renderStatusBadge = (status: ChecklistDocumentItem['status']) => {
+    if (status === 'available') return <Badge variant="success">Verified</Badge>;
+    if (status === 'uploaded') return <Badge variant="info">Uploaded</Badge>;
+    if (status === 'pending') return <Badge variant="neutral">Pending</Badge>;
+    return <Badge variant="warning">Missing</Badge>;
+  };
 
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-extrabold">Intelligent Document Checklist</h1>
-          <p className="text-sm text-[var(--fs-text-muted)]">
-            Extracted strictly from the instructions of <span className="font-bold">{formTitle}</span>. Mark documents as Available, Pending, or Uploaded.
-          </p>
-        </div>
+  const renderGroup = (title: string, items: ChecklistDocumentItem[], emptyMsg: string) => (
+    <Card padding="md" className="space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-[16px] font-semibold text-[var(--fs-text)]">{title}</h2>
+        <span className="text-[12px] tabular-nums text-[var(--fs-text-muted)]">
+          {items.length} item{items.length === 1 ? '' : 's'}
+        </span>
       </div>
 
-      {/* Summary Cards + Chart */}
-      <div className="grid gap-4 lg:grid-cols-12">
-        <div className="lg:col-span-8 grid gap-3 sm:grid-cols-4">
-          <div className="fs-card rounded-2xl p-4">
-            <p className="text-[11px] font-bold uppercase text-[var(--fs-text-muted)]">Required</p>
-            <p className="mt-1 text-2xl font-extrabold text-blue-600">{requiredDocs.length}</p>
-          </div>
-          <div className="fs-card rounded-2xl p-4">
-            <p className="text-[11px] font-bold uppercase text-[var(--fs-text-muted)]">Optional / Conditional</p>
-            <p className="mt-1 text-2xl font-extrabold text-purple-600">
-              {optionalDocs.length + unclearDocs.length}
-            </p>
-          </div>
-          <div className="fs-card rounded-2xl p-4">
-            <p className="text-[11px] font-bold uppercase text-[var(--fs-text-muted)]">Ready / Uploaded</p>
-            <p className="mt-1 text-2xl font-extrabold text-emerald-600">{readyDocs.length}</p>
-          </div>
-          <div className="fs-card rounded-2xl p-4">
-            <p className="text-[11px] font-bold uppercase text-[var(--fs-text-muted)]">Missing</p>
-            <p className="mt-1 text-2xl font-extrabold text-amber-600">{missingDocs.length}</p>
-          </div>
-        </div>
-
-        <div className="lg:col-span-4 fs-card rounded-2xl p-4 flex items-center gap-4">
-          <div className="h-24 w-24 shrink-0">
-            {chartData.length > 0 ? (
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie data={chartData} dataKey="value" innerRadius={24} outerRadius={40} paddingAngle={3}>
-                    {chartData.map((entry) => (
-                      <Cell key={entry.name} fill={entry.color} />
-                    ))}
-                  </Pie>
-                  <Tooltip />
-                </PieChart>
-              </ResponsiveContainer>
-            ) : (
-              <div className="flex h-full items-center justify-center rounded-full border border-dashed text-[10px]">
-                0 items
-              </div>
-            )}
-          </div>
-          <div className="text-xs space-y-1">
-            <p className="font-extrabold">Readiness Overview</p>
-            <p className="text-[var(--fs-text-muted)]">
-              {checklist.length === 0
-                ? 'No attachment rules detected in text.'
-                : `${readyDocs.length} of ${checklist.length} documents ready.`}
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {checklist.length === 0 ? (
-        <div className="fs-card rounded-2xl p-6 text-sm text-[var(--fs-text-muted)]">
-          No explicit supporting document list was detected inside the uploaded form instructions. FormSense does not assume documents unless stated by the application.
-        </div>
+      {items.length === 0 ? (
+        <p className="text-[13px] text-[var(--fs-text-muted)]">{emptyMsg}</p>
       ) : (
-        <div className="space-y-3">
-          {checklist.map((item) => {
-            const typeBadge =
-              item.requirement_type === 'required'
-                ? 'bg-rose-100 text-rose-700'
-                : item.requirement_type === 'optional'
-                ? 'bg-purple-100 text-purple-700'
-                : 'bg-amber-100 text-amber-800';
-
+        <div className="divide-y divide-[var(--fs-border)]">
+          {items.map((item) => {
+            const isComplete = item.status === 'available' || item.status === 'uploaded';
             return (
               <div
                 key={item.id}
-                className="fs-card rounded-2xl p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4"
+                className="flex flex-col gap-3 py-3.5 first:pt-1 last:pb-1 md:flex-row md:items-center md:justify-between"
               >
-                <div className="space-y-1 max-w-2xl">
+                <div className="space-y-1 min-w-0 max-w-2xl">
                   <div className="flex flex-wrap items-center gap-2">
-                    <FileCheck2 className="h-4 w-4 text-blue-600" />
-                    <h2 className="text-base font-extrabold">
+                    <span className="text-[14px] font-semibold text-[var(--fs-text)]">
                       {item.translated_name || item.name}
-                    </h2>
-                    <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${typeBadge}`}>
-                      {item.requirement_type === 'required'
-                        ? 'Required'
-                        : item.requirement_type === 'optional'
-                        ? 'Optional (Only if applicable)'
-                        : 'Unclear / Conditional'}
                     </span>
+                    {renderStatusBadge(item.status)}
+                    {item.requirement_type === 'unclear' && (
+                      <Badge variant="neutral">Conditional</Badge>
+                    )}
                   </div>
-                  <p className="text-xs text-[var(--fs-text-muted)] leading-relaxed">
+                  <p className="text-[13px] text-[var(--fs-text-muted)] leading-relaxed">
                     {item.reason_from_form}
                   </p>
                 </div>
 
-                <div className="flex flex-wrap gap-1.5 shrink-0">
-                  {(
-                    [
-                      { id: 'available', label: 'Available', icon: CheckCircle2 },
-                      { id: 'uploaded', label: 'Uploaded', icon: Upload },
-                      { id: 'pending', label: 'Pending', icon: Clock },
-                      { id: 'missing', label: 'Missing', icon: AlertTriangle },
-                    ] as const
-                  ).map((st) => {
-                    const Icon = st.icon;
-                    const active = item.status === st.id;
-                    return (
-                      <button
-                        key={st.id}
-                        onClick={() => onUpdateStatus(item.id, st.id)}
-                        className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-bold border transition cursor-pointer ${
-                          active
-                            ? 'bg-gradient-to-r from-blue-600 to-purple-600 text-white border-transparent shadow-sm'
-                            : 'border-[var(--fs-border)] text-[var(--fs-text-muted)] hover:border-blue-400'
-                        }`}
-                      >
-                        <Icon className="h-3.5 w-3.5" />
-                        {st.label}
-                      </button>
-                    );
-                  })}
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <div className="w-36">
+                    <Select
+                      aria-label={`Status for ${item.name}`}
+                      value={item.status}
+                      onChange={(e) =>
+                        onUpdateStatus(item.id, e.target.value as ChecklistDocumentItem['status'])
+                      }
+                    >
+                      <option value="missing">Missing</option>
+                      <option value="pending">Pending</option>
+                      <option value="uploaded">Uploaded</option>
+                      <option value="available">Verified / Ready</option>
+                    </Select>
+                  </div>
+
+                  {!isComplete ? (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      icon={<CheckCircle2 className="h-3.5 w-3.5" strokeWidth={1.5} />}
+                      onClick={() => onUpdateStatus(item.id, 'available')}
+                    >
+                      Mark as complete
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      icon={<Upload className="h-3.5 w-3.5" strokeWidth={1.5} />}
+                      onClick={() => onUpdateStatus(item.id, 'uploaded')}
+                    >
+                      Uploaded
+                    </Button>
+                  )}
                 </div>
               </div>
             );
           })}
         </div>
       )}
+    </Card>
+  );
 
-      {missingDocs.length > 0 && (
-        <div className="rounded-2xl border border-amber-300 bg-amber-50/80 dark:bg-amber-950/30 p-4 flex items-start gap-3">
-          <HelpCircle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
-          <div className="text-xs sm:text-sm text-amber-900 dark:text-amber-200">
-            <p className="font-extrabold">Missing Documents Alert ({missingDocs.length})</p>
-            <p className="mt-0.5">
-              Prepare or upload: {missingDocs.map((d) => d.name).join(', ')} before starting your final application submission.
-            </p>
-          </div>
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-[24px] font-semibold tracking-tight text-[var(--fs-text)]">
+          Document Checklist
+        </h1>
+        <p className="mt-0.5 text-[14px] text-[var(--fs-text-muted)]">
+          Requirements extracted directly from{' '}
+          <span className="font-medium text-[var(--fs-text)]">{formTitle}</span>. Changes save automatically.
+        </p>
+      </div>
+
+      {/* Summary & Progress */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard label="Required" value={requiredDocs.length} helper="Explicitly required by form" />
+        <StatCard
+          label="Optional / Conditional"
+          value={optionalDocs.length}
+          helper="Only when applicable"
+        />
+        <StatCard
+          label="Completed"
+          value={completedDocs.length}
+          helper="Marked uploaded or verified"
+        />
+        <StatCard label="Missing" value={missingDocs.length} helper="Still needed before applying" />
+      </div>
+
+      <Card padding="md" className="space-y-2">
+        <ProgressBar
+          label={`Document readiness (${completedDocs.length} of ${checklist.length})`}
+          value={progressPct}
+          showPercent
+        />
+      </Card>
+
+      {checklist.length === 0 ? (
+        <Card padding="md">
+          <p className="text-[13px] text-[var(--fs-text-muted)]">
+            No supporting document list was detected inside the uploaded instructions. FormSense never assumes requirements that are not stated by the form.
+          </p>
+        </Card>
+      ) : (
+        <div className="space-y-5">
+          {renderGroup(
+            'Required documents',
+            requiredDocs,
+            'No unconditionally required attachments were detected in this form.'
+          )}
+          {renderGroup(
+            'Optional & conditional documents',
+            optionalDocs,
+            'No conditional or optional documents were detected in this form.'
+          )}
         </div>
       )}
+
+      {/* Next Step Callout */}
+      <Card
+        padding="md"
+        className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between bg-[var(--fs-surface-subtle)]"
+      >
+        <div className="space-y-0.5">
+          <p className="text-[14px] font-semibold text-[var(--fs-text)]">
+            {missingDocs.length > 0
+              ? `Next step: Prepare ${missingDocs.length} missing document${missingDocs.length === 1 ? '' : 's'}`
+              : 'All listed documents are marked complete'}
+          </p>
+          <p className="text-[13px] text-[var(--fs-text-muted)]">
+            {missingDocs.length > 0
+              ? `Remaining: ${missingDocs.map((d) => d.name).join(', ')}.`
+              : 'Continue to Eligibility Checker or generate your PDF guidance report.'}
+          </p>
+        </div>
+        {onNavigate && (
+          <Button
+            variant="primary"
+            size="sm"
+            icon={<ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />}
+            onClick={() => onNavigate('eligibility')}
+            className="shrink-0"
+          >
+            Check eligibility
+          </Button>
+        )}
+      </Card>
     </div>
   );
 };

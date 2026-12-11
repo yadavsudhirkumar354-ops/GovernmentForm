@@ -1,13 +1,22 @@
 import React, { useState } from 'react';
 import {
+  AlertCircle,
   CheckCircle2,
   Circle,
   Download,
-  Info,
-  Loader2,
+  ListChecks,
   Printer,
-  ShieldAlert,
 } from 'lucide-react';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Legend,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 import { downloadPdfReport } from '../lib/api';
 import {
   SUPPORTED_LANGUAGES,
@@ -17,6 +26,7 @@ import {
   type LanguageCode,
   type OcrExtractionResponse,
 } from '../types/formsense';
+import { Badge, Button, Card, EmptyState, ProgressBar } from './ui';
 
 interface ProgressReportViewProps {
   ocr: OcrExtractionResponse | null;
@@ -32,14 +42,14 @@ interface ProgressReportViewProps {
 
 const PROGRESS_STEPS = [
   { num: 1, title: 'Upload application', desc: 'Upload PDF, JPG, PNG, or scanned form.' },
-  { num: 2, title: 'Extract document text', desc: 'Run PyMuPDF / EasyOCR and verify text.' },
-  { num: 3, title: 'Understand form fields', desc: 'Review plain-language & regional field explanations.' },
-  { num: 4, title: 'Check document requirements', desc: 'Verify required, optional, and missing certificates.' },
-  { num: 5, title: 'Review application information', desc: 'Check eligibility guidance and common mistakes.' },
+  { num: 2, title: 'Extract document text', desc: 'Run OCR / PDF extraction and verify text.' },
+  { num: 3, title: 'Understand form fields', desc: 'Review plain-language and regional explanations.' },
+  { num: 4, title: 'Check document requirements', desc: 'Mark required and optional documents ready.' },
+  { num: 5, title: 'Review application information', desc: 'Check eligibility criteria and common mistakes.' },
   {
     num: 6,
     title: 'Complete application independently',
-    desc: 'Fill and submit yourself on the official government portal (FormSense never auto-submits).',
+    desc: 'Submit directly on the official government portal (FormSense never auto-submits).',
   },
 ];
 
@@ -59,25 +69,46 @@ export const ProgressReportView: React.FC<ProgressReportViewProps> = ({
 
   if (!ocr || !analysis) {
     return (
-      <div className="fs-card rounded-3xl p-10 text-center">
-        <Info className="mx-auto h-10 w-10 text-blue-500" />
-        <h2 className="mt-3 text-lg font-extrabold">No Active Application</h2>
-        <p className="mt-1 text-sm text-[var(--fs-text-muted)]">
-          Upload a form or start Demo Mode to track your 6-step application progress and generate a PDF report.
-        </p>
-        <button
-          onClick={onGoToUpload}
-          className="mt-4 rounded-xl bg-gradient-to-r from-blue-600 to-purple-600 px-5 py-2.5 text-sm font-bold text-white cursor-pointer"
-        >
-          Go to Upload &amp; OCR
-        </button>
-      </div>
+      <EmptyState
+        icon={<ListChecks className="h-5 w-5" strokeWidth={1.5} />}
+        title="No active application"
+        description="Upload a document or try the sample application to track the 6-step checklist and generate a PDF report."
+        action={
+          <Button variant="primary" size="sm" onClick={onGoToUpload}>
+            Go to Upload Documents
+          </Button>
+        }
+      />
     );
   }
 
   const pct = Math.round((completedSteps.length / PROGRESS_STEPS.length) * 100);
   const missingDocs = checklist.filter((d) => d.status === 'missing');
+  const readyDocs = checklist.filter((d) => d.status === 'available' || d.status === 'uploaded');
   const langName = SUPPORTED_LANGUAGES.find((l) => l.code === selectedLanguage)?.name || 'English';
+
+  const requiredFieldsCount = analysis.fields.filter((f) => f.mandatory_status === 'mandatory').length;
+  const optionalFieldsCount = analysis.fields.length - requiredFieldsCount;
+  const requiredDocsCount = checklist.filter((c) => c.requirement_type === 'required').length;
+  const optionalDocsCount = checklist.length - requiredDocsCount;
+
+  const chartData = [
+    {
+      category: 'Form Fields',
+      Required: requiredFieldsCount,
+      OptionalOrOther: optionalFieldsCount,
+    },
+    {
+      category: 'Documents',
+      Required: requiredDocsCount,
+      OptionalOrOther: optionalDocsCount,
+    },
+    {
+      category: 'Doc Status',
+      Required: readyDocs.length,
+      OptionalOrOther: missingDocs.length,
+    },
+  ];
 
   const handleDownloadPdf = async () => {
     setDownloading(true);
@@ -111,153 +142,217 @@ export const ProgressReportView: React.FC<ProgressReportViewProps> = ({
 
   return (
     <div className="space-y-6">
-      <div className="no-print flex flex-wrap items-center justify-between gap-4">
+      <div className="no-print flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-extrabold">Application Progress &amp; PDF Report</h1>
-          <p className="text-sm text-[var(--fs-text-muted)]">
-            Track your readiness for <span className="font-bold">{analysis.form_title}</span> and export a complete summary.
+          <h1 className="text-[24px] font-semibold tracking-tight text-[var(--fs-text)]">
+            Progress &amp; Reports
+          </h1>
+          <p className="mt-0.5 text-[14px] text-[var(--fs-text-muted)]">
+            Track readiness for <span className="font-medium text-[var(--fs-text)]">{analysis.form_title}</span> and export a PDF summary.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2.5">
-          <button
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<Printer className="h-3.5 w-3.5" strokeWidth={1.5} />}
             onClick={() => window.print()}
-            className="inline-flex items-center gap-2 rounded-xl fs-card px-4 py-2.5 text-xs font-bold hover:border-blue-400 cursor-pointer"
           >
-            <Printer className="h-4 w-4 text-indigo-600" />
             Print / Browser PDF
-          </button>
-          <button
+          </Button>
+          <Button
+            variant="primary"
+            size="sm"
+            loading={downloading}
+            icon={!downloading ? <Download className="h-3.5 w-3.5" strokeWidth={1.5} /> : undefined}
             onClick={() => void handleDownloadPdf()}
-            disabled={downloading}
-            className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-purple-600 px-4 py-2.5 text-xs font-bold text-white shadow-md hover:opacity-95 cursor-pointer disabled:opacity-60"
           >
-            {downloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-            Download PDF Report
-          </button>
+            Download PDF report
+          </Button>
         </div>
       </div>
 
-      {error && <p className="text-xs font-bold text-rose-600">{error}</p>}
+      {error && (
+        <div
+          role="alert"
+          className="rounded-lg border border-[var(--fs-danger-border)] bg-[var(--fs-danger-bg)] p-3 text-[13px] text-[var(--fs-danger-text)]"
+        >
+          {error}
+        </div>
+      )}
 
-      {/* Progress Bar & Interactive 6 Steps */}
-      <div className="no-print fs-card rounded-2xl p-6 space-y-5">
-        <div className="flex items-center justify-between">
+      {/* Progress Tracker + Restrained Chart */}
+      <div className="no-print grid gap-6 lg:grid-cols-12">
+        <Card padding="md" className="lg:col-span-7 space-y-4">
+          <ProgressBar
+            label={`Overall readiness (${completedSteps.length} of ${PROGRESS_STEPS.length} steps)`}
+            value={pct}
+            showPercent
+          />
+
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            {PROGRESS_STEPS.map((st) => {
+              const done = completedSteps.includes(st.num);
+              return (
+                <button
+                  key={st.num}
+                  type="button"
+                  onClick={() => onToggleStep(st.num)}
+                  className={`flex items-start gap-2.5 rounded-lg border p-3 text-left fs-transition cursor-pointer ${
+                    done
+                      ? 'border-[var(--fs-success-border)] bg-[var(--fs-success-bg)]'
+                      : 'border-[var(--fs-border)] bg-[var(--fs-surface)] hover:bg-[var(--fs-surface-subtle)]'
+                  }`}
+                >
+                  {done ? (
+                    <CheckCircle2
+                      className="h-4 w-4 text-[var(--fs-success-text)] shrink-0 mt-0.5"
+                      strokeWidth={1.5}
+                    />
+                  ) : (
+                    <Circle
+                      className="h-4 w-4 text-[var(--fs-text-muted)] shrink-0 mt-0.5"
+                      strokeWidth={1.5}
+                    />
+                  )}
+                  <div>
+                    <p className="text-[13px] font-semibold text-[var(--fs-text)]">
+                      {st.num}. {st.title}
+                    </p>
+                    <p className="mt-0.5 text-[12px] text-[var(--fs-text-muted)]">{st.desc}</p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-start gap-2 rounded-lg border border-[var(--fs-border)] bg-[var(--fs-surface-subtle)] p-3 text-[12px] text-[var(--fs-text-muted)]">
+            <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" strokeWidth={1.5} />
+            <span>
+              FormSense helps you prepare and verify your form, and never submits government applications automatically.
+            </span>
+          </div>
+        </Card>
+
+        <Card padding="md" className="lg:col-span-5 flex flex-col justify-between space-y-3">
           <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-[var(--fs-text-muted)]">
-              Overall Readiness Progress
-            </p>
-            <p className="text-2xl font-extrabold mt-0.5">
-              {pct}% Complete ({completedSteps.length} of {PROGRESS_STEPS.length} steps)
+            <h2 className="text-[16px] font-semibold text-[var(--fs-text)]">Form breakdown</h2>
+            <p className="text-[12px] text-[var(--fs-text-muted)]">
+              Live counts extracted from your uploaded document
             </p>
           </div>
-        </div>
-
-        <div className="h-3.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
-          <div
-            className="h-full rounded-full bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 transition-all duration-300"
-            style={{ width: `${pct}%` }}
-          />
-        </div>
-
-        <div className="grid gap-3 md:grid-cols-2">
-          {PROGRESS_STEPS.map((st) => {
-            const done = completedSteps.includes(st.num);
-            return (
-              <button
-                key={st.num}
-                onClick={() => onToggleStep(st.num)}
-                className={`flex items-start gap-3 rounded-2xl border p-4 text-left transition cursor-pointer ${
-                  done
-                    ? 'border-emerald-300 bg-emerald-50/70 dark:bg-emerald-950/30'
-                    : 'border-[var(--fs-border)] hover:border-blue-400'
-                }`}
-              >
-                {done ? (
-                  <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0 mt-0.5" />
-                ) : (
-                  <Circle className="h-5 w-5 text-slate-400 shrink-0 mt-0.5" />
-                )}
-                <div>
-                  <p className="text-sm font-extrabold">
-                    Step {st.num}: {st.title}
-                  </p>
-                  <p className="mt-0.5 text-xs text-[var(--fs-text-muted)]">{st.desc}</p>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="flex items-start gap-2.5 rounded-xl border border-blue-200 bg-blue-50/80 dark:bg-blue-950/30 p-3.5 text-xs text-blue-900 dark:text-blue-200">
-          <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5 text-blue-600" />
-          <span>
-            FormSense prepares and explains your form but <strong>never automatically submits</strong> government applications on your behalf. Always review and submit directly on the official portal.
-          </span>
-        </div>
+          <div className="h-60 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={chartData} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--fs-border)" vertical={false} />
+                <XAxis dataKey="category" tick={{ fontSize: 12, fill: 'var(--fs-text-muted)' }} />
+                <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: 'var(--fs-text-muted)' }} />
+                <Tooltip />
+                <Legend wrapperStyle={{ fontSize: 12 }} />
+                <Bar
+                  dataKey="Required"
+                  name="Required / Ready"
+                  fill="#1d4ed8"
+                  radius={[4, 4, 0, 0]}
+                />
+                <Bar
+                  dataKey="OptionalOrOther"
+                  name="Optional / Missing"
+                  fill="#6b7280"
+                  radius={[4, 4, 0, 0]}
+                />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </Card>
       </div>
 
-      {/* Report Preview (Also Used When Printing via window.print()) */}
-      <div className="fs-card rounded-2xl p-6 space-y-5">
+      {/* Printable Report Preview */}
+      <Card padding="lg" className="space-y-5">
         <div className="border-b border-[var(--fs-border)] pb-4">
-          <h2 className="text-xl font-extrabold">Printable FormSense Report Preview</h2>
-          <p className="text-xs text-[var(--fs-text-muted)] mt-1">
-            Document: <strong>{ocr.filename}</strong> • Selected Language: <strong>{langName}</strong> • Fields:{' '}
-            <strong>{analysis.fields.length}</strong> • Missing Docs: <strong>{missingDocs.length}</strong>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-[18px] font-semibold text-[var(--fs-text)]">
+              Report preview
+            </h2>
+            <Badge variant="info">{langName}</Badge>
+          </div>
+          <p className="mt-1 text-[13px] text-[var(--fs-text-muted)]">
+            Document: <strong className="text-[var(--fs-text)]">{ocr.filename}</strong> · Fields:{' '}
+            <strong className="text-[var(--fs-text)]">{analysis.fields.length}</strong> · Missing docs:{' '}
+            <strong className="text-[var(--fs-text)]">{missingDocs.length}</strong>
           </p>
         </div>
 
-        <div className="space-y-3">
-          <h3 className="text-sm font-extrabold text-indigo-700 dark:text-indigo-300">
-            Field Explanations ({langName})
+        <div className="space-y-2.5">
+          <h3 className="text-[14px] font-semibold text-[var(--fs-text)]">
+            Field explanations ({langName})
           </h3>
-          <div className="space-y-2.5">
+          <div className="divide-y divide-[var(--fs-border)] rounded-lg border border-[var(--fs-border)]">
             {analysis.fields.map((f, i) => (
-              <div key={f.id} className="rounded-xl border border-[var(--fs-border)] p-3 text-xs space-y-1">
-                <p className="font-extrabold">
-                  {i + 1}. {f.original_field} ({f.mandatory_status.replace('_', ' ')})
+              <div key={f.id} className="p-3 text-[13px] space-y-1">
+                <p className="font-semibold text-[var(--fs-text)]">
+                  {i + 1}. {f.original_field}{' '}
+                  <span className="font-normal text-[var(--fs-text-muted)]">
+                    ({f.mandatory_status.replace('_', ' ')})
+                  </span>
                 </p>
-                <p>
-                  <strong>English:</strong> {f.simple_explanation}
+                <p className="text-[var(--fs-text)]">
+                  <span className="font-medium">English:</span> {f.simple_explanation}
                 </p>
-                {f.selected_language_explanation && f.selected_language_explanation !== f.simple_explanation && (
-                  <p>
-                    <strong>{langName}:</strong> {f.selected_language_explanation}
-                  </p>
-                )}
-                <p className="text-[var(--fs-text-muted)]">
-                  <strong>Example:</strong> {f.example}
+                {f.selected_language_explanation &&
+                  f.selected_language_explanation !== f.simple_explanation && (
+                    <p className="text-[var(--fs-text)]">
+                      <span className="font-medium">{langName}:</span>{' '}
+                      {f.selected_language_explanation}
+                    </p>
+                  )}
+                <p className="text-[12px] text-[var(--fs-text-muted)]">
+                  Example: {f.example}
                 </p>
               </div>
             ))}
           </div>
         </div>
 
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid gap-5 md:grid-cols-2">
           <div>
-            <h3 className="text-sm font-extrabold text-indigo-700 dark:text-indigo-300 mb-2">
-              Required &amp; Missing Document Checklist
+            <h3 className="text-[14px] font-semibold text-[var(--fs-text)] mb-2">
+              Document checklist
             </h3>
-            <ul className="space-y-1.5 text-xs">
+            <ul className="divide-y divide-[var(--fs-border)] rounded-lg border border-[var(--fs-border)] text-[13px]">
               {checklist.map((c) => (
-                <li key={c.id} className="flex items-center justify-between border-b border-[var(--fs-border)] pb-1">
-                  <span>{c.name}</span>
-                  <span className="font-bold uppercase">{c.status}</span>
+                <li key={c.id} className="flex items-center justify-between gap-2 px-3 py-2">
+                  <span className="text-[var(--fs-text)]">{c.name}</span>
+                  <Badge
+                    variant={
+                      c.status === 'available' || c.status === 'uploaded'
+                        ? 'success'
+                        : c.status === 'missing'
+                        ? 'warning'
+                        : 'neutral'
+                    }
+                  >
+                    {c.status}
+                  </Badge>
                 </li>
               ))}
             </ul>
           </div>
           <div>
-            <h3 className="text-sm font-extrabold text-indigo-700 dark:text-indigo-300 mb-2">
-              Important Instructions
+            <h3 className="text-[14px] font-semibold text-[var(--fs-text)] mb-2">
+              Important instructions
             </h3>
-            <ul className="space-y-1.5 text-xs text-[var(--fs-text-muted)]">
+            <ul className="space-y-1.5 text-[13px] text-[var(--fs-text-muted)]">
               {analysis.important_instructions.map((inst) => (
-                <li key={inst}>• {inst}</li>
+                <li key={inst} className="flex items-start gap-2">
+                  <span aria-hidden="true" className="mt-2 h-1 w-1 rounded-full bg-[var(--fs-text-muted)] shrink-0" />
+                  <span>{inst}</span>
+                </li>
               ))}
             </ul>
           </div>
         </div>
-      </div>
+      </Card>
     </div>
   );
 };
