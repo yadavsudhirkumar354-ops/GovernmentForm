@@ -1,0 +1,18 @@
+# Supabase Project Configuration for FormSense Edge Functions
+[functions.analyze-document]
+verify_jwt = false
+
+[functions.explain-field]
+verify_jwt = false
+
+[functions.translate-content]
+verify_jwt = false
+
+[functions.document-checker]
+verify_jwt = false
+
+[functions.eligibility-checker]
+verify_jwt = false
+
+[functions.formsense-chat]
+verify_jwt = false

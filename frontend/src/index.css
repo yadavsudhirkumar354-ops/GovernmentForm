@@ -1,0 +1,91 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --fs-bg: #f6f8ff;
+    --fs-surface: #ffffff;
+    --fs-surface-glass: rgba(255, 255, 255, 0.82);
+    --fs-border: rgba(99, 102, 241, 0.16);
+    --fs-text: #0f172a;
+    --fs-text-muted: #475569;
+    --fs-primary: #2563eb;
+    --fs-accent: #7c3aed;
+    --fs-font-scale: 1;
+  }
+
+  .theme-dark {
+    --fs-bg: #0b1020;
+    --fs-surface: #131b31;
+    --fs-surface-glass: rgba(19, 27, 49, 0.84);
+    --fs-border: rgba(148, 163, 184, 0.2);
+    --fs-text: #f1f5f9;
+    --fs-text-muted: #94a3b8;
+    --fs-primary: #60a5fa;
+    --fs-accent: #a78bfa;
+  }
+
+  .high-contrast {
+    --fs-bg: #ffffff;
+    --fs-surface: #ffffff;
+    --fs-surface-glass: #ffffff;
+    --fs-border: #0f172a;
+    --fs-text: #000000;
+    --fs-text-muted: #1e293b;
+    --fs-primary: #0037b3;
+    --fs-accent: #4c1d95;
+  }
+
+  .theme-dark.high-contrast {
+    --fs-bg: #000000;
+    --fs-surface: #0a0a0a;
+    --fs-surface-glass: #0a0a0a;
+    --fs-border: #ffffff;
+    --fs-text: #ffffff;
+    --fs-text-muted: #e2e8f0;
+    --fs-primary: #93c5fd;
+    --fs-accent: #ddd6fe;
+  }
+
+  html {
+    font-family: 'Plus Jakarta Sans', 'Inter', 'Noto Sans Kannada', 'Noto Sans Devanagari', 'Noto Sans Tamil', 'Noto Sans Telugu', 'Noto Sans Malayalam', 'Noto Sans Bengali', 'Noto Sans Gujarati', sans-serif;
+    scroll-behavior: smooth;
+    font-size: calc(16px * var(--fs-font-scale));
+  }
+
+  body {
+    background-color: var(--fs-bg);
+    color: var(--fs-text);
+    min-height: 100vh;
+  }
+}
+
+.fs-glass {
+  background: var(--fs-surface-glass);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--fs-border);
+}
+
+.fs-card {
+  background: var(--fs-surface);
+  border: 1px solid var(--fs-border);
+}
+
+.fs-gradient-bg {
+  background: radial-gradient(circle at 12% 15%, rgba(37, 99, 235, 0.14), transparent 38%),
+    radial-gradient(circle at 88% 12%, rgba(124, 58, 237, 0.15), transparent 40%),
+    radial-gradient(circle at 60% 85%, rgba(59, 130, 246, 0.1), transparent 42%);
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+}
